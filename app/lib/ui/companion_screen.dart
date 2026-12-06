@@ -34,6 +34,7 @@ import '../src/gadget/service.dart';
 import '../main.dart';
 import 'dashboard_screen.dart';
 import 'pairing_screen.dart';
+import 'profile_picker.dart';
 import 'hermes_theme.dart';
 import 'pixel_stage.dart';
 import '../app/choice_cards.dart';
@@ -224,6 +225,7 @@ class _Surface extends StatelessWidget {
                   onSleep: onSleep,
                   onMenu: onMenu,
                 ),
+                _ProfileChip(scope: scope),
                 Expanded(
                   child: Stack(
                     children: [
@@ -1037,6 +1039,38 @@ class _StatusDot extends StatelessWidget {
       width: 10,
       height: 10,
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+
+/// Current-profile chip under the companion header: shows the profile
+/// answering now (roster display name) and opens the profile picker.
+/// Hidden until the gateway names a profile.
+class _ProfileChip extends StatelessWidget {
+  const _ProfileChip({required this.scope});
+
+  final AppScope scope;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<void>(
+      stream: scope.service.onProfileState,
+      builder: (context, _) {
+        final name = scope.service.currentProfileName;
+        if (name == null) return const SizedBox.shrink();
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+            child: ActionChip(
+              avatar: const Icon(Icons.switch_account_outlined, size: 16),
+              label: Text('Profile: $name'),
+              onPressed: () => showProfilePicker(context, scope.service),
+            ),
+          ),
+        );
+      },
     );
   }
 }

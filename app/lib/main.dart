@@ -51,7 +51,7 @@ import 'ui/home_tabs.dart';
 import 'ui/hermes_theme.dart';
 import 'ui/scope.dart';
 
-const String _appVersion = '0.2.7';
+const String _appVersion = '0.2.1';
 
 /// Edge-to-edge, with the status and navigation bars hidden until a swipe.
 Future<void> _enterImmersive() {
@@ -209,6 +209,9 @@ Future<void> main() async {
     credentialStore: SecureHermesCredentialStore(
       const FlutterSecureStorage(),
     ),
+    initialProfile: settings.loadLastProfile(),
+    onProfilePersist: (profile) =>
+        unawaited(settings.saveLastProfile(profile)),
     logger: (message) => debugPrint('[hermes] $message'),
   );
   poster.bind(service);

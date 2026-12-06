@@ -31,6 +31,13 @@
 //  - Faces: a colour profile face (face.start + RGB565 frames on the
 //    face channel + face.end) is converted to PNG and emitted on
 //    [onFaceImage]; a `face` message with no bits resets to the mascot.
+//  - Profiles: hello advertises `caps.profiles` (+ face thumbnails),
+//    so the gateway's welcome carries the switchable roster and its
+//    current profile; `profiles` pushes replace the roster, profile
+//    thumbnails arrive as face.thumb streams, [selectProfile] sends
+//    `profile.select` and the gateway's `profile` confirmation moves
+//    [currentProfile] (and persists it through the app layer's
+//    callback). Chat history is untouched by a switch.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -137,10 +144,22 @@ class GatewayFace {
   final String? hash;
 }
 
+/// One profile's thumbnail for the picker grid: the profile's face /
+/// avatar as a small RGB565 image converted to PNG. Arrives on the
+/// `face.thumb.start` stream; a bare `face.thumb` message clears it.
+class GatewayProfileThumb {
+  const GatewayProfileThumb({required this.pngBytes, this.hash});
+
+  final Uint8List pngBytes;
+  final String? hash;
+}
+
 /// Capabilities advertised in hello. The gateway routes on these:
 /// mic/speaker enable the voice flows, card/choice enable structured
 /// display cards and on-screen choices, faces v2 asks for colour
-/// profile faces at 192px (stills — the stage animates them itself).
+/// profile faces at 192px (stills — the stage animates them itself)
+/// plus 64px profile thumbnails, and `profiles` turns on profile
+/// switching (the roster in welcome / `profiles` pushes).
 const Map<String, Object?> hermesGadgetCaps = {
   'mic': {'rate': 16000, 'format': 'pcm16'},
   'speaker': {
@@ -154,7 +173,10 @@ const Map<String, Object?> hermesGadgetCaps = {
   'display': {'charset': 'unicode'},
   'card': {'v': 1, 'items': 12, 'qr': 512},
   'choice': {'v': 1, 'options': 4, 'title_cols': 64, 'title_lines': 4},
-  'faces': {'v': 2, 'px': 192, 'frames': false},
+  'faces': {'v': 2, 'px': 192, 'frames': false, 'thumbs': 64},
+  // Profile switching: without this the gateway never offers a roster
+  // (adapter.py `_switches` gates on caps.profiles).
+  'profiles': true,
 };
 
 class GadgetService {
@@ -171,6 +193,8 @@ class GadgetService {
     ServiceLogger logger = _nullLogger,
     GadgetApprovalAsk? askApproval,
     GadgetApprovalClose? closeApproval,
+    String? initialProfile,
+    void Function(String profile)? onProfilePersist,
   }) : _commands = commands,
        _runCommand = runCommand,
        _version = version,
@@ -182,7 +206,9 @@ class GadgetService {
        _socketConnector = socketConnector,
        _logger = logger,
        _askApproval = askApproval,
-       _closeApproval = closeApproval;
+       _closeApproval = closeApproval,
+       _currentProfile = initialProfile,
+       _onProfilePersist = onProfilePersist;
 
   final Map<String, Object?> _commands;
   final RunCommand _runCommand;
@@ -190,6 +216,7 @@ class GadgetService {
   final ServiceLogger _logger;
   final GadgetApprovalAsk? _askApproval;
   final GadgetApprovalClose? _closeApproval;
+  final void Function(String profile)? _onProfilePersist;
 
   String _deviceName;
   String _host;
@@ -226,6 +253,9 @@ class GadgetService {
   /// In-flight face image assembly, by stream id.
   final Map<int, _FaceSink> _faceSinks = {};
 
+  /// In-flight profile-thumbnail assembly, by stream id.
+  final Map<int, _FaceSink> _thumbSinks = {};
+
   final StreamController<ConnectionState> _state =
       StreamController<ConnectionState>.broadcast();
   final StreamController<ChatEvent> _chatEvents =
@@ -246,6 +276,13 @@ class GadgetService {
       StreamController<HermesChoiceMessage>.broadcast();
   final StreamController<String> _choicesClosed =
       StreamController<String>.broadcast();
+  final StreamController<void> _profileState =
+      StreamController<void>.broadcast();
+
+  String? _currentProfile;
+  List<HermesProfileEntry> _profiles = const [];
+  final Map<String, GatewayProfileThumb> _profileThumbs = {};
+  String? _lastProfileError;
 
   ConnectionState _connectionState = ConnectionState.unpaired;
   String _statusDetail = '';
@@ -275,6 +312,44 @@ class GadgetService {
 
   /// Ids of choices the gateway withdrew unanswered.
   Stream<String> get onChoiceClosed => _choicesClosed.stream;
+
+  /// Fires whenever the roster, current profile or thumbnails change.
+  Stream<void> get onProfileState => _profileState.stream;
+
+  /// Profiles this device may switch to (gateway roster). Empty when
+  /// switching is off at the gateway.
+  List<HermesProfileEntry> get profiles => List.unmodifiable(_profiles);
+
+  /// The profile answering this device now (id), once known.
+  String? get currentProfile => _currentProfile;
+
+  /// Display name of the current profile from the roster, else its id.
+  String? get currentProfileName {
+    final id = _currentProfile;
+    if (id == null) return null;
+    for (final e in _profiles) {
+      if (e.id == id) return e.name;
+    }
+    return id;
+  }
+
+  /// Profile thumbnails for the picker, by profile id.
+  Map<String, GatewayProfileThumb> get profileThumbs =>
+      Map.unmodifiable(_profileThumbs);
+
+  /// Why the last switch was refused, when it was.
+  String? get lastProfileError => _lastProfileError;
+
+  /// Asks the gateway to switch this device to profile [id]. The
+  /// gateway confirms with a `profile` message; only then does
+  /// [currentProfile] move (a refusal lands in [lastProfileError]).
+  /// The chat and the pairing are untouched by a switch.
+  void selectProfile(String id) {
+    if (id == _currentProfile) return;
+    _lastProfileError = null;
+    _client?.selectProfile(id);
+    _log('profile switch requested: $id');
+  }
 
   ConnectionState get connectionState => _connectionState;
   String get statusDetail => _statusDetail;
@@ -344,6 +419,7 @@ class GadgetService {
       port: _port,
       firmware: _version,
       caps: hermesGadgetCaps,
+      profile: _currentProfile,
       actions: hermesActionCatalogue(_commands),
       credentialStore: _credentialStore,
       socketConnector: _socketConnector,
@@ -490,6 +566,7 @@ class GadgetService {
     _binarySub = null;
     _audioSinks.clear();
     _faceSinks.clear();
+    _thumbSinks.clear();
   }
 
   void _onHermesState(HermesGadgetClient client, HermesConnectionState s) {
@@ -520,6 +597,10 @@ class GadgetService {
           );
         }
     }
+  }
+
+  void _notifyProfileState() {
+    if (!_profileState.isClosed) _profileState.add(null);
   }
 
   void _onChatEvent(HermesChatEvent event) {
@@ -597,19 +678,39 @@ class GadgetService {
   void _onMessage(HermesMessage message) {
     switch (message) {
       case HermesWelcomeMessage m:
-        if (m.profile != null && m.profile!.isNotEmpty) {
-          _agentName = m.profile;
+        if (m.profiles.isNotEmpty) {
+          _profiles = parseProfileRoster(m.profiles);
         }
+        if (m.profile != null && m.profile!.isNotEmpty) {
+          _currentProfile = m.profile;
+          _agentName = currentProfileName ?? m.profile;
+        }
+        _notifyProfileState();
         _log(
           m.paired
               ? 'welcome: paired session ${m.session}'
               : 'welcome: not paired yet',
         );
+      case HermesProfilesMessage m:
+        _profiles = parseProfileRoster(m.profiles);
+        _profileThumbs.removeWhere(
+          (id, _) => !_profiles.any((e) => e.id == id),
+        );
+        _agentName = currentProfileName ?? _agentName;
+        _notifyProfileState();
+        _log('profiles offered: ${_profiles.map((e) => e.id).join(', ')}');
       case HermesProfileMessage m:
-        if (m.profile != null && m.profile!.isNotEmpty) {
-          _agentName = m.profile;
+        if (m.error != null) {
+          _lastProfileError = m.error;
+          _log('profile switch refused: ${m.error}');
+        } else if (m.profile != null && m.profile!.isNotEmpty) {
+          _currentProfile = m.profile;
+          _agentName = currentProfileName ?? m.profile;
+          _lastProfileError = null;
+          _onProfilePersist?.call(m.profile!);
+          _log('profile now: ${m.profile}');
         }
-        if (m.error != null) _log('profile switch refused: ${m.error}');
+        _notifyProfileState();
       case HermesDisplayMessage m:
         if (!_displayCards.isClosed) {
           _displayCards.add(
@@ -761,6 +862,44 @@ class GadgetService {
             hash: m.hash,
           );
         }
+      case 'face.thumb.start':
+        final width = m.width ?? 0;
+        final height = m.height ?? 0;
+        if (width > 0 && height > 0 && m.profile != null) {
+          _thumbSinks[m.stream] = _FaceSink(
+            width: width,
+            height: height,
+            profile: m.profile,
+            hash: m.hash,
+          );
+        }
+      case 'face.thumb.end':
+        final stream = m.stream;
+        Timer(const Duration(milliseconds: 100), () {
+          final sink = _thumbSinks.remove(stream);
+          if (sink == null || sink.profile == null) return;
+          final needed = sink.width * sink.height * 2;
+          if (sink.bytes.length < needed) return;
+          final png = rgb565ToPng(
+            Uint8List.sublistView(sink.bytes, 0, needed),
+            sink.width,
+            sink.height,
+          );
+          if (png == null) return;
+          _profileThumbs[sink.profile!] = GatewayProfileThumb(
+            pngBytes: png,
+            hash: sink.hash,
+          );
+          _client?.recordThumbHash(sink.profile!, sink.hash);
+          _notifyProfileState();
+        });
+      case 'face.thumb':
+        // Bare face.thumb: the profile has no thumbnail any more.
+        if (m.profile != null) {
+          _profileThumbs.remove(m.profile);
+          _client?.recordThumbHash(m.profile!, null);
+          _notifyProfileState();
+        }
       case 'face.end':
         // Same grace window as audio.end (see above).
         final stream = m.stream;
@@ -799,6 +938,7 @@ class GadgetService {
         _audioSinks[frame.stream]?.add(frame.payload);
       case hermesChannelFace:
         _faceSinks[frame.stream]?.add(frame.payload);
+        _thumbSinks[frame.stream]?.add(frame.payload);
       default:
         break;
     }
@@ -864,6 +1004,7 @@ class GadgetService {
     await _faceImages.close();
     await _choices.close();
     await _choicesClosed.close();
+    await _profileState.close();
     await _linkEvents.close();
   }
 }

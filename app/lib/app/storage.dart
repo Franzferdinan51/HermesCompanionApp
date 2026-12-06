@@ -279,6 +279,15 @@ class SettingsStore {
     await _prefs.setInt('hermes_gateway_port', port);
   }
 
+  /// The last Hermes profile the user picked in the profile picker
+  /// (gadget profile switching). Restored at startup so hello asks
+  /// the gateway for it again; null = never switched (gateway picks).
+  String? loadLastProfile() => _prefs.getString('hermes_last_profile');
+
+  Future<void> saveLastProfile(String profile) async {
+    await _prefs.setString('hermes_last_profile', profile);
+  }
+
   String loadStatus() => _prefs.getString(_statusKey) ?? '';
 
   Future<void> saveStatus(String text) async {
