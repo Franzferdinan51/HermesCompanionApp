@@ -596,13 +596,15 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
       final wav = await scope.phone.recordWav(10);
       if (!mounted) return;
       final id = scope.chat.addSending('Voice note');
-      final result = await scope.service.sendChat('🎤 Voice note', null, [
-        ChatAttachment(
-          mimeType: 'audio/wav',
-          filename: 'voice_note.wav',
-          bytes: wav,
-        ),
-      ]);
+      final result = scope.service.sendVoiceNote(wav)
+          ? <String, Object?>{'ok': true}
+          : await scope.service.sendChat('🎤 Voice note', null, [
+              ChatAttachment(
+                mimeType: 'audio/wav',
+                filename: 'voice_note.wav',
+                bytes: wav,
+              ),
+            ]);
       if (!mounted) return;
       if (result['ok'] == true) {
         scope.chat.markSent(id);
@@ -712,17 +714,19 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
       final wav = await scope.phone.stopRecording();
       if (!mounted) return;
       final id = scope.chat.addSending('Voice note');
-      final result = await scope.service.sendChat(
-        '\u{1F3A4} Voice note',
-        null,
-        [
-          ChatAttachment(
-            mimeType: 'audio/wav',
-            filename: 'voice_note.wav',
-            bytes: wav,
-          ),
-        ],
-      );
+      final result = scope.service.sendVoiceNote(wav)
+          ? <String, Object?>{'ok': true}
+          : await scope.service.sendChat(
+              '\u{1F3A4} Voice note',
+              null,
+              [
+                ChatAttachment(
+                  mimeType: 'audio/wav',
+                  filename: 'voice_note.wav',
+                  bytes: wav,
+                ),
+              ],
+            );
       if (!mounted) return;
       if (result['ok'] == true) {
         scope.chat.markSent(id);

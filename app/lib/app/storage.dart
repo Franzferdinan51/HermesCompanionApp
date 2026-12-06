@@ -133,20 +133,6 @@ class SettingsStore {
           _prefs.getString('${_settingsPrefix}wake_word_model') ?? 'hey_jarvis',
       'wake_word_sensitivity':
           _prefs.getDouble('${_settingsPrefix}wake_word_sensitivity') ?? 0.5,
-      'lm_studio_enabled':
-          _prefs.getBool('${_settingsPrefix}lm_studio_enabled') ?? false,
-      'lm_studio_url':
-          _prefs.getString('${_settingsPrefix}lm_studio_url'),
-      'lm_studio_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_model'),
-      'lm_studio_chat_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_chat_model'),
-      'lm_studio_agent_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_agent_model'),
-      'system_one_enabled':
-          _prefs.getBool('${_settingsPrefix}system_one_enabled') ?? false,
-      'system_one_url':
-          _prefs.getString('${_settingsPrefix}system_one_url'),
       'voice_provider':
           _prefs.getString('${_settingsPrefix}voice_provider'),
       'openrouter_model':
@@ -216,34 +202,6 @@ class SettingsStore {
     await _prefs.setDouble(
       '${_settingsPrefix}wake_word_sensitivity',
       settings.wakeWordSensitivity,
-    );
-    await _prefs.setBool(
-      '${_settingsPrefix}lm_studio_enabled',
-      settings.lmStudioEnabled,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_url',
-      settings.lmStudioUrl,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_model',
-      settings.lmStudioModel,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_chat_model',
-      settings.lmStudioChatModel,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_agent_model',
-      settings.lmStudioAgentModel,
-    );
-    await _prefs.setBool(
-      '${_settingsPrefix}system_one_enabled',
-      settings.systemOneEnabled,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}system_one_url',
-      settings.systemOneUrl,
     );
     await _prefs.setString(
       '${_settingsPrefix}voice_provider',

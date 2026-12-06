@@ -1,32 +1,58 @@
-// Hermes-backed connection service (stage 2 of the Hermes Companion port).
+// Hermes-backed connection service (stage 2 of the Hermes Companion port,
+// gadget feature set completed in stage 3).
 //
-// Replaces the Muse link stack: [GadgetService] now drives the stage-1
-// [HermesGadgetClient] (WebSocket gadget protocol v1: device-key
-// enrollment, HMAC auth, pairing codes, streaming chat, heartbeat +
-// reconnect) and exposes the surface the app UI already consumes —
-// connection state, chat events translated into the app's [ChatEvent]
-// shape, display cards, notices, working status, and the link log /
-// command counters for Dashboard and Diagnostics.
+// [GadgetService] drives the stage-1 [HermesGadgetClient] (WebSocket
+// gadget protocol v1: device-key enrollment, HMAC auth, pairing codes,
+// streaming chat, heartbeat + reconnect) and exposes the surface the app
+// UI consumes — connection state, chat events translated into the app's
+// [ChatEvent] shape, display cards, notices, working status, and the
+// link log / command counters for Dashboard and Diagnostics.
 //
-// Device actions arriving from the gateway ([HermesActionMessage]) are
-// dispatched to the app's [RunCommand] (the CompanionExecutor over
-// commands.dart / phone_actions.dart) and answered with
-// [HermesGadgetClient.sendActionResult]. Advertising the action catalogue
-// in hello and the approval/voice flows land in stage 3.
+// Stage 3 wires the full gadget feature set:
+//  - hello advertises the phone's action catalogue (commands.dart specs
+//    converted by hermes_actions.dart, plus the gateway's special
+//    `camera.capture`) and the caps the gateway routes on (mic/speaker
+//    for voice, card + choice for on-stage cards, faces v2 for profile
+//    faces). Gateway `action` frames dispatch to the app's [RunCommand]
+//    (the CompanionExecutor) and are answered with the executor's
+//    payload; the Kotlin buddy's buddy.vibrate / buddy.notify /
+//    buddy.battery spellings are accepted as aliases.
+//  - `prompt` approvals are raised through the app's ApprovalService
+//    (allow-once / deny dialog + notification fallback) and answered
+//    with `prompt.reply`; `prompt.close` withdraws the dialog.
+//  - `choice` questions render on the stage as choice cards (the
+//    onChoice stream; main.dart shows them via ChoiceCardStore) and the
+//    pick returns with `choice.reply`.
+//  - Voice: [sendVoiceNote] uploads a recorded WAV's PCM16 as an audio
+//    utterance for Hermes STT; spoken replies arrive as audio streams
+//    (audio.start + PCM16 binary frames + audio.end) and are emitted on
+//    [onSpokenAudio] as ready-to-play WAV, with the turn flagged
+//    `has_audio` so the local TTS stays quiet for it.
+//  - Faces: a colour profile face (face.start + RGB565 frames on the
+//    face channel + face.end) is converted to PNG and emitted on
+//    [onFaceImage]; a `face` message with no bits resets to the mascot.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../app/activity_log.dart';
+import '../../app/approval_service.dart';
 import 'chat_events.dart';
 import 'hermes/hermes_client.dart';
 import 'hermes/hermes_messages.dart';
 import 'hermes/hermes_protocol.dart';
 import 'hermes/hermes_store.dart';
+import 'hermes_actions.dart';
+import 'hermes_media.dart';
 
 export 'hermes/hermes_client.dart' show HermesConnectionState;
-export 'hermes/hermes_messages.dart' show HermesPairingMessage;
+export 'hermes/hermes_messages.dart'
+    show HermesChoiceMessage, HermesPairingMessage;
 export 'hermes/hermes_store.dart'
-    show HermesCredentialStore, MemoryHermesCredentialStore, SecureHermesCredentialStore;
+    show
+        HermesCredentialStore,
+        MemoryHermesCredentialStore,
+        SecureHermesCredentialStore;
 
 /// Runs one phone command and returns its result map (`ok` plus payload).
 typedef RunCommand =
@@ -40,23 +66,96 @@ typedef ServiceLogger = void Function(String message);
 
 void _nullLogger(String message) {}
 
+/// Asks the user to approve a gateway prompt; true = allow. Injected in
+/// tests; production uses [ApprovalService].
+typedef GadgetApprovalAsk =
+    Future<bool> Function({
+      required String promptId,
+      required String title,
+      required String text,
+      required Duration timeout,
+    });
+
+/// Withdraws a pending approval prompt (gateway `prompt.close`).
+typedef GadgetApprovalClose = void Function(String promptId);
+
 /// UI-facing connection state.
-enum ConnectionState {
-  unpaired,
-  connecting,
-  connected,
-  waiting,
-  stopped,
-}
+enum ConnectionState { unpaired, connecting, connected, waiting, stopped }
 
 /// A card overlay pushed by the server (`display` message).
 class DisplayCard {
-  const DisplayCard({required this.title, required this.body, required this.ttl});
+  const DisplayCard({
+    required this.title,
+    required this.body,
+    required this.ttl,
+    this.cardId,
+    this.items = const [],
+    this.progress,
+    this.qr,
+  });
 
   final String title;
   final String body;
   final Duration ttl;
+
+  /// Server card id, when the structured-card caps were negotiated.
+  final String? cardId;
+
+  /// Structured list rows (caps.card items), already plain text.
+  final List<String> items;
+
+  /// Progress percentage (0-100), when the card carries one.
+  final int? progress;
+
+  /// QR payload text, when the card carries one.
+  final String? qr;
 }
+
+/// One spoken reply from Hermes: the turn's PCM16 audio stream wrapped
+/// as a WAV the app's player can play directly.
+class SpokenAudio {
+  const SpokenAudio({
+    required this.wavBytes,
+    required this.rate,
+    required this.stream,
+    this.turn,
+  });
+
+  final Uint8List wavBytes;
+  final int rate;
+  final int stream;
+  final String? turn;
+}
+
+/// The answering profile's face for the stage. [pngBytes] null means the
+/// profile has no face: show the bundled mascot again.
+class GatewayFace {
+  const GatewayFace({required this.pngBytes, this.profile, this.hash});
+
+  final Uint8List? pngBytes;
+  final String? profile;
+  final String? hash;
+}
+
+/// Capabilities advertised in hello. The gateway routes on these:
+/// mic/speaker enable the voice flows, card/choice enable structured
+/// display cards and on-screen choices, faces v2 asks for colour
+/// profile faces at 192px (stills — the stage animates them itself).
+const Map<String, Object?> hermesGadgetCaps = {
+  'mic': {'rate': 16000, 'format': 'pcm16'},
+  'speaker': {
+    'rate': 24000,
+    'format': 'pcm16',
+    'formats': ['pcm16'],
+    'buffer_ms': 4000,
+  },
+  'inputs': ['talk', 'cancel'],
+  'talk_mode': 'hold',
+  'display': {'charset': 'unicode'},
+  'card': {'v': 1, 'items': 12, 'qr': 512},
+  'choice': {'v': 1, 'options': 4, 'title_cols': 64, 'title_lines': 4},
+  'faces': {'v': 2, 'px': 192, 'frames': false},
+};
 
 class GadgetService {
   GadgetService({
@@ -70,6 +169,8 @@ class GadgetService {
     HermesCredentialStore? credentialStore,
     HermesSocketConnector? socketConnector,
     ServiceLogger logger = _nullLogger,
+    GadgetApprovalAsk? askApproval,
+    GadgetApprovalClose? closeApproval,
   }) : _commands = commands,
        _runCommand = runCommand,
        _version = version,
@@ -79,12 +180,16 @@ class GadgetService {
        _injectedClient = client,
        _credentialStore = credentialStore,
        _socketConnector = socketConnector,
-       _logger = logger;
+       _logger = logger,
+       _askApproval = askApproval,
+       _closeApproval = closeApproval;
 
   final Map<String, Object?> _commands;
   final RunCommand _runCommand;
   final String _version;
   final ServiceLogger _logger;
+  final GadgetApprovalAsk? _askApproval;
+  final GadgetApprovalClose? _closeApproval;
 
   String _deviceName;
   String _host;
@@ -98,9 +203,28 @@ class GadgetService {
   StreamSubscription<HermesChatEvent>? _chatSub;
   StreamSubscription<HermesMessage>? _messageSub;
   StreamSubscription<HermesPairingMessage?>? _pairingSub;
+  StreamSubscription<HermesBinaryFrame>? _binarySub;
   bool _running = false;
   bool _everPaired = false;
   bool _pairingForgotten = false;
+
+  /// Gateway prompt id -> ApprovalService request id (default approval
+  /// path only), so `prompt.close` can withdraw the right dialog.
+  final Map<String, String> _approvalIds = {};
+
+  /// Gateway prompt ids withdrawn by `prompt.close`: their approval
+  /// futures complete as denied, but no reply goes back for them.
+  final Set<String> _withdrawnPrompts = {};
+
+  /// Turns the gateway is speaking (audio.start seen): their text
+  /// replies are flagged `has_audio` so local TTS stays quiet.
+  final Set<String> _audioTurns = {};
+
+  /// In-flight spoken-reply audio streams, by stream id.
+  final Map<int, _AudioSink> _audioSinks = {};
+
+  /// In-flight face image assembly, by stream id.
+  final Map<int, _FaceSink> _faceSinks = {};
 
   final StreamController<ConnectionState> _state =
       StreamController<ConnectionState>.broadcast();
@@ -114,6 +238,14 @@ class GadgetService {
       StreamController<String>.broadcast();
   final StreamController<HermesPairingMessage?> _pairingCtrl =
       StreamController<HermesPairingMessage?>.broadcast();
+  final StreamController<SpokenAudio> _spokenAudio =
+      StreamController<SpokenAudio>.broadcast();
+  final StreamController<GatewayFace> _faceImages =
+      StreamController<GatewayFace>.broadcast();
+  final StreamController<HermesChoiceMessage> _choices =
+      StreamController<HermesChoiceMessage>.broadcast();
+  final StreamController<String> _choicesClosed =
+      StreamController<String>.broadcast();
 
   ConnectionState _connectionState = ConnectionState.unpaired;
   String _statusDetail = '';
@@ -132,6 +264,18 @@ class GadgetService {
   Stream<String> get onNotice => _notices.stream;
   Stream<String> get onWorkingStatus => _workingStatus.stream;
   Stream<HermesPairingMessage?> get onPairing => _pairingCtrl.stream;
+
+  /// Spoken replies from Hermes, one WAV per audio stream.
+  Stream<SpokenAudio> get onSpokenAudio => _spokenAudio.stream;
+
+  /// Profile faces for the stage character (null PNG = mascot).
+  Stream<GatewayFace> get onFaceImage => _faceImages.stream;
+
+  /// Choice questions to render on the stage; answer with [replyChoice].
+  Stream<HermesChoiceMessage> get onChoice => _choices.stream;
+
+  /// Ids of choices the gateway withdrew unanswered.
+  Stream<String> get onChoiceClosed => _choicesClosed.stream;
 
   ConnectionState get connectionState => _connectionState;
   String get statusDetail => _statusDetail;
@@ -200,6 +344,8 @@ class GadgetService {
       host: _host,
       port: _port,
       firmware: _version,
+      caps: hermesGadgetCaps,
+      actions: hermesActionCatalogue(_commands),
       credentialStore: _credentialStore,
       socketConnector: _socketConnector,
     );
@@ -295,14 +441,34 @@ class GadgetService {
     return {'ok': true, 'id': id};
   }
 
+  /// Uploads a recorded voice note (WAV bytes from the phone bridge) as
+  /// a gadget audio utterance: Hermes transcribes it (STT) and answers
+  /// with a normal turn. Returns false when the note can't go out as
+  /// audio (not connected, or not a usable WAV) so callers can fall
+  /// back to the attachment path.
+  bool sendVoiceNote(Uint8List wavBytes) {
+    final client = _client;
+    if (client == null || !isRegistered) return false;
+    final decoded = pcmFromWav(wavBytes);
+    if (decoded == null) return false;
+    client.sendAudioUtterance(decoded.pcm, rate: decoded.rate);
+    _log('voice note sent for transcription');
+    return true;
+  }
+
   void cancelTurn() => _client?.cancelTurn();
 
   void newSession() => _client?.newSession();
+
+  /// Answers a stage choice question ([HermesChoiceMessage] id) with
+  /// the picked option [index].
+  void replyChoice(String id, int index) => _client?.replyChoice(id, index);
 
   void _wireClient(HermesGadgetClient client) {
     _stateSub = client.states.listen((s) => _onHermesState(client, s));
     _chatSub = client.chatEvents.listen(_onChatEvent);
     _messageSub = client.messages.listen(_onMessage);
+    _binarySub = client.binaryFrames.listen(_onBinaryFrame);
     _pairingSub = client.pairing.listen((p) {
       if (!_pairingCtrl.isClosed) _pairingCtrl.add(p);
       if (p != null) {
@@ -317,10 +483,14 @@ class GadgetService {
     await _chatSub?.cancel();
     await _messageSub?.cancel();
     await _pairingSub?.cancel();
+    await _binarySub?.cancel();
     _stateSub = null;
     _chatSub = null;
     _messageSub = null;
     _pairingSub = null;
+    _binarySub = null;
+    _audioSinks.clear();
+    _faceSinks.clear();
   }
 
   void _onHermesState(HermesGadgetClient client, HermesConnectionState s) {
@@ -378,6 +548,9 @@ class GadgetService {
           'id': e.turn,
           'text': e.text,
           'content': e.text,
+          // Hermes is speaking this turn itself: the chat layer routes
+          // it to the silent done-callback so local TTS stays quiet.
+          if (_audioTurns.contains(e.turn)) 'has_audio': true,
         },
       ),
       HermesTurnEnded e => (
@@ -408,6 +581,11 @@ class GadgetService {
               ? 'welcome: paired session ${m.session}'
               : 'welcome: not paired yet',
         );
+      case HermesProfileMessage m:
+        if (m.profile != null && m.profile!.isNotEmpty) {
+          _agentName = m.profile;
+        }
+        if (m.error != null) _log('profile switch refused: ${m.error}');
       case HermesDisplayMessage m:
         if (!_displayCards.isClosed) {
           _displayCards.add(
@@ -415,6 +593,10 @@ class GadgetService {
               title: m.title ?? '',
               body: m.body ?? '',
               ttl: Duration(milliseconds: ((m.ttlSeconds ?? 0) * 1000).round()),
+              cardId: m.cardId,
+              items: m.items,
+              progress: m.progress,
+              qr: m.qr,
             ),
           );
         }
@@ -423,6 +605,29 @@ class GadgetService {
         _lastCommand = m.name;
         _log('invoke:${m.name}');
         unawaited(_runAction(m));
+      case HermesPromptMessage m:
+        _log('approval prompt: ${m.title}');
+        unawaited(_runPrompt(m));
+      case HermesPromptCloseMessage m:
+        _withdrawnPrompts.add(m.id);
+        _closeApprovalPrompt(m.id);
+      case HermesChoiceMessage m:
+        if (!_choices.isClosed) _choices.add(m);
+      case HermesChoiceCloseMessage m:
+        if (!_choicesClosed.isClosed) _choicesClosed.add(m.id);
+      case HermesStreamMessage m:
+        _onStreamMarker(m);
+      case HermesFaceMessage m:
+        // One-colour face frame. We advertise colour faces (v2), so a
+        // bits payload should not arrive; a null face always can (the
+        // profile lost its face) and resets the stage to the mascot.
+        if (m.bits == null && !_faceImages.isClosed) {
+          _faceImages.add(
+            GatewayFace(pngBytes: null, profile: m.profile, hash: m.hash),
+          );
+        }
+      case HermesTurnEndMessage m:
+        _audioTurns.remove(m.turn);
       case HermesErrorMessage m:
         _log('gateway error: ${m.message}');
       default:
@@ -431,10 +636,177 @@ class GadgetService {
     if (!_linkEvents.isClosed) _linkEvents.add(null);
   }
 
+  // -- approvals ------------------------------------------------------------
+
+  Future<void> _runPrompt(HermesPromptMessage prompt) async {
+    final timeout = prompt.ttlSeconds != null
+        ? Duration(milliseconds: (prompt.ttlSeconds! * 1000).round())
+        : const Duration(seconds: 120);
+    final bool approved;
+    try {
+      approved = await _askApprovalPrompt(
+        promptId: prompt.id,
+        title: prompt.title,
+        text: prompt.text,
+        timeout: timeout,
+      );
+    } catch (e) {
+      _log('approval prompt failed: $e');
+      return;
+    }
+    if (_withdrawnPrompts.remove(prompt.id)) {
+      _log('approval prompt ${prompt.id} was withdrawn; no reply sent');
+      return;
+    }
+    _client?.replyPrompt(prompt.id, yes: approved);
+    _log('approval prompt answered: ${approved ? 'yes' : 'no'}');
+  }
+
+  Future<bool> _askApprovalPrompt({
+    required String promptId,
+    required String title,
+    required String text,
+    required Duration timeout,
+  }) {
+    final injected = _askApproval;
+    if (injected != null) {
+      return injected(
+        promptId: promptId,
+        title: title,
+        text: text,
+        timeout: timeout,
+      );
+    }
+    // Default path: the app's approval dialog (allow-once / deny; the
+    // gateway only takes yes/no, so session/always choices also answer
+    // this prompt yes and are recorded locally by ApprovalService).
+    final future = ApprovalService.instance.requestApproval(
+      title: title.isEmpty ? 'Hermes asks' : title,
+      body: text,
+      timeout: timeout,
+    );
+    final internalId = ApprovalService.instance.lastRequestId;
+    if (internalId != null) _approvalIds[promptId] = internalId;
+    return future.whenComplete(() => _approvalIds.remove(promptId));
+  }
+
+  void _closeApprovalPrompt(String promptId) {
+    final injected = _closeApproval;
+    if (injected != null) {
+      injected(promptId);
+      return;
+    }
+    final internalId = _approvalIds.remove(promptId);
+    if (internalId != null) ApprovalService.instance.closeRequest(internalId);
+  }
+
+  // -- media streams (spoken replies, profile faces) ------------------------
+
+  void _onStreamMarker(HermesStreamMessage m) {
+    switch (m.type) {
+      case 'audio.start':
+        _audioSinks[m.stream] = _AudioSink(
+          rate: m.rate ?? 24000,
+          turn: m.turn,
+        );
+        if (m.turn != null) _audioTurns.add(m.turn!);
+      case 'audio.end':
+        // Grace window: frames queued just ahead of this marker on the
+        // client's binary stream may be delivered after it.
+        final stream = m.stream;
+        Timer(const Duration(milliseconds: 100), () {
+          final sink = _audioSinks.remove(stream);
+          if (sink != null && sink.bytes.isNotEmpty && !_spokenAudio.isClosed) {
+            _spokenAudio.add(
+              SpokenAudio(
+                wavBytes: wavBytesForPcm(sink.bytes, sink.rate),
+                rate: sink.rate,
+                stream: stream,
+                turn: sink.turn,
+              ),
+            );
+          }
+        });
+      case 'audio.abort':
+        _audioSinks.remove(m.stream);
+      case 'face.start':
+        final width = m.width ?? 0;
+        final height = m.height ?? 0;
+        if (width > 0 && height > 0) {
+          _faceSinks[m.stream] = _FaceSink(
+            width: width,
+            height: height,
+            profile: m.profile,
+            hash: m.hash,
+          );
+        }
+      case 'face.end':
+        // Same grace window as audio.end (see above).
+        final stream = m.stream;
+        Timer(const Duration(milliseconds: 100), () {
+          final sink = _faceSinks.remove(stream);
+          if (sink != null && !_faceImages.isClosed) {
+          // The stream may carry blink/talk band rows after the still
+          // (we advertise frames: false, but tolerate them): the still
+          // is the first width*height RGB565 pixels.
+          final needed = sink.width * sink.height * 2;
+          final still = sink.bytes.length >= needed
+              ? Uint8List.sublistView(sink.bytes, 0, needed)
+              : sink.bytes;
+          final png = rgb565ToPng(still, sink.width, sink.height);
+          if (png != null) {
+            _faceImages.add(
+              GatewayFace(
+                pngBytes: png,
+                profile: sink.profile,
+                hash: sink.hash,
+              ),
+            );
+          } else {
+            _log('face frame too short: ${sink.bytes.length} bytes');
+          }
+          }
+        });
+      default:
+        break;
+    }
+  }
+
+  void _onBinaryFrame(HermesBinaryFrame frame) {
+    switch (frame.channel) {
+      case hermesChannelAudio:
+        _audioSinks[frame.stream]?.add(frame.payload);
+      case hermesChannelFace:
+        _faceSinks[frame.stream]?.add(frame.payload);
+      default:
+        break;
+    }
+  }
+
+  // -- device actions ---------------------------------------------------------
+
   Future<void> _runAction(HermesActionMessage action) async {
+    // The Kotlin buddy's advertised spellings, mapped onto the
+    // companion's own command set.
+    var name = action.name;
+    var args = action.args;
+    switch (name) {
+      case 'buddy.vibrate':
+        name = 'phone.vibrate';
+      case 'buddy.notify':
+        name = 'phone.notify';
+        args = {
+          'title': args['title']?.toString() ?? 'Hermes',
+          'text': args['body']?.toString() ?? '',
+        };
+      case 'buddy.battery':
+        name = 'device.health';
+      default:
+        break;
+    }
     Map<String, Object?> result;
     try {
-      result = await _runCommand(action.name, action.args, null);
+      result = await _runCommand(name, args, null);
     } catch (e) {
       result = {'ok': false, 'error': '$e'};
     }
@@ -442,10 +814,18 @@ class GadgetService {
     _resultsSent += 1;
     _lastCommandResult = '${action.name}:${ok ? 'ok' : 'error'}';
     _log('result:$_lastCommandResult');
+    // The gateway hands `result` to the agent tool as-is: send the
+    // executor's payload, not the {ok, payload} envelope (camera.capture
+    // in particular must arrive as {format, width, height, image_b64}).
+    final payload = result['payload'];
+    var wire = payload is Map<String, Object?> ? payload : result;
+    if (action.name == 'buddy.battery' && wire['battery_level'] is num) {
+      wire = {...wire, 'battery_pct': (wire['battery_level'] as num).toInt()};
+    }
     _client?.sendActionResult(
       action.id,
       ok: ok,
-      result: result,
+      result: wire,
       error: ok ? null : (result['error']?.toString() ?? 'command failed'),
     );
     if (!_linkEvents.isClosed) _linkEvents.add(null);
@@ -459,6 +839,42 @@ class GadgetService {
     await _notices.close();
     await _workingStatus.close();
     await _pairingCtrl.close();
+    await _spokenAudio.close();
+    await _faceImages.close();
+    await _choices.close();
+    await _choicesClosed.close();
     await _linkEvents.close();
   }
+}
+
+/// Accumulates one spoken-reply audio stream's PCM16 frames.
+class _AudioSink {
+  _AudioSink({required this.rate, this.turn});
+
+  final int rate;
+  final String? turn;
+  final BytesBuilder _builder = BytesBuilder();
+
+  void add(Uint8List payload) => _builder.add(payload);
+  Uint8List get bytes => _builder.toBytes();
+  bool get isNotEmpty => _builder.isNotEmpty;
+}
+
+/// Accumulates one profile-face stream's RGB565 frames.
+class _FaceSink {
+  _FaceSink({
+    required this.width,
+    required this.height,
+    this.profile,
+    this.hash,
+  });
+
+  final int width;
+  final int height;
+  final String? profile;
+  final String? hash;
+  final BytesBuilder _builder = BytesBuilder();
+
+  void add(Uint8List payload) => _builder.add(payload);
+  Uint8List get bytes => _builder.toBytes();
 }

@@ -285,6 +285,23 @@ class HermesStreamMessage extends HermesMessage {
   final String? hash;
 }
 
+/// A one-colour profile face (`face` message): [bits] is base64 1-bit
+/// pixels, or null when the profile has no face and the device should
+/// show its mascot. Colour faces arrive as `face.start` binary streams
+/// instead (see [HermesStreamMessage]).
+class HermesFaceMessage extends HermesMessage {
+  const HermesFaceMessage(
+    super.raw, {
+    this.profile,
+    this.hash,
+    this.bits,
+  });
+
+  final String? profile;
+  final String? hash;
+  final String? bits;
+}
+
 /// A gateway error frame. During the handshake this is terminal for the
 /// attempt (`code` e.g. `auth_failed`, `bad_token`, `busy`, `protocol`).
 class HermesErrorMessage extends HermesMessage {
@@ -443,6 +460,7 @@ HermesMessage parseHermesMessage(Map<String, Object?> raw) {
     case 'audio.abort':
     case 'image.start':
     case 'image.end':
+    case 'face.start':
     case 'face.thumb':
     case 'face.thumb.start':
     case 'face.thumb.end':
@@ -456,6 +474,13 @@ HermesMessage parseHermesMessage(Map<String, Object?> raw) {
         height: (raw['height'] as num?)?.toInt(),
         profile: _strOrNull(raw, 'profile'),
         hash: _strOrNull(raw, 'hash'),
+      );
+    case 'face':
+      return HermesFaceMessage(
+        raw,
+        profile: _strOrNull(raw, 'profile'),
+        hash: _strOrNull(raw, 'hash'),
+        bits: raw['bits'] as String?,
       );
     case 'error':
       return HermesErrorMessage(
@@ -536,6 +561,42 @@ Map<String, Object?> buildText(
 };
 
 Map<String, Object?> buildPong(int ts) => {'type': 'pong', 'ts': ts};
+
+/// Opens an audio uplink (device -> gateway speech). PCM16 chunks ride
+/// binary frames on the audio channel between this and [buildAudioEnd];
+/// the gateway transcribes the utterance (Hermes STT) and answers with a
+/// normal turn whose transcript names what it heard.
+Map<String, Object?> buildAudioStart(
+  String id,
+  int stream,
+  int rate, {
+  String mode = 'hold',
+  bool interpret = false,
+}) => {
+  'type': 'audio.start',
+  'id': id,
+  'stream': stream,
+  'rate': rate,
+  'format': 'pcm16',
+  'mode': mode,
+  if (interpret) 'interpret': true,
+};
+
+/// Closes an audio uplink opened with [buildAudioStart].
+Map<String, Object?> buildAudioEnd(String id, int stream, int durationMs) => {
+  'type': 'audio.end',
+  'id': id,
+  'stream': stream,
+  'duration_ms': durationMs,
+};
+
+/// Abandons an audio uplink without sending it for transcription.
+Map<String, Object?> buildAudioCancel(String id, int stream, String reason) => {
+  'type': 'audio.cancel',
+  'id': id,
+  'stream': stream,
+  'reason': reason,
+};
 Map<String, Object?> buildPing(int ts) => {'type': 'ping', 'ts': ts};
 Map<String, Object?> buildCancel() => {'type': 'cancel'};
 Map<String, Object?> buildSessionNew() => {'type': 'session.new'};

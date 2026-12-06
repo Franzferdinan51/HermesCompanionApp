@@ -147,6 +147,23 @@ class PhoneBridge implements PhoneActions {
     return bytes;
   }
 
+  @override
+  Future<({int width, int height, Uint8List data})> captureRgb565({
+    String facing = 'back',
+  }) async {
+    await _ensure(Permission.camera, 'Camera');
+    final result = await _call<Map<Object?, Object?>>('captureRgb565', {
+      'facing': facing,
+    });
+    final width = (result?['width'] as num?)?.toInt() ?? 0;
+    final height = (result?['height'] as num?)?.toInt() ?? 0;
+    final data = result?['data'];
+    if (width <= 0 || height <= 0 || data is! Uint8List || data.isEmpty) {
+      throw const PhoneActionException('the camera returned nothing');
+    }
+    return (width: width, height: height, data: data);
+  }
+
   /// Get ADB connection info for remote troubleshooting.
   /// Returns a map with adb_enabled, model, and serial.
   Future<Map<String, Object?>> adbInfo() async {

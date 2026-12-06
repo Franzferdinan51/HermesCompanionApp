@@ -315,13 +315,15 @@ class LiveModeController extends ChangeNotifier {
       }
     });
     try {
-      final result = await service.sendChat('', null, <ChatAttachment>[
-        ChatAttachment(
-          mimeType: 'audio/wav',
-          filename: 'voice_note.wav',
-          bytes: wav,
-        ),
-      ]);
+      final result = service.sendVoiceNote(wav)
+          ? <String, Object?>{'ok': true}
+          : await service.sendChat('', null, <ChatAttachment>[
+              ChatAttachment(
+                mimeType: 'audio/wav',
+                filename: 'voice_note.wav',
+                bytes: wav,
+              ),
+            ]);
       if (result['ok'] == true) {
         chat.markSent(id);
         ActivityLog.instance.add(ActivityKind.voice, 'Live turn sent');

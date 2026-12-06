@@ -27,7 +27,6 @@ import 'chat_events.dart';
 import 'phone_actions.dart';
 import '../../app/choice_cards.dart';
 import '../../app/home_integrations.dart';
-import '../../app/lmstudio_client.dart';
 import '../../app/media_queue.dart';
 import '../../app/vision_analyze.dart';
 import '../../app/scenes.dart';
@@ -552,6 +551,20 @@ Map<String, Object?> companionCommandSpecs({
       'required': <String, Object?>{},
       'optional': <String, Object?>{},
     },
+    'camera.capture': {
+      'description':
+          'Take one photo with the phone camera and return it as raw '
+          'RGB565 pixels (format rgb565le, base64 in image_b64) — the '
+          'gadget camera action Hermes saves as a picture.',
+      'required': <String, Object?>{},
+      'optional': {
+        'facing': stringParam(
+          'Camera to use: "back" or "front". Defaults to the camera '
+          'chosen in Companion Settings.',
+        ),
+      },
+      'timeout_ms': drawImageTimeoutMs,
+    },
     'vision.capture': {
       'description':
           'Take one photo with the phone camera and show it to you in this '
@@ -645,16 +658,6 @@ Map<String, Object?> companionCommandSpecs({
       'required': <String, Object?>{},
       'optional': <String, Object?>{},
       'timeout_ms': drawImageTimeoutMs,
-    },
-    'local_ai.run_task': {
-      'description':
-          'Run a task through the on-phone local AI (LM Studio). The local '
-          'model receives phone tools and acts on the device. Works only when '
-          '"Enable local AI" is on in Companion Settings.',
-      'required': {
-        'instruction': stringParam('What the local model should do.'),
-      },
-      'optional': <String, Object?>{},
     },
     'voice.listen': {
       'description':
@@ -1132,11 +1135,6 @@ class CompanionExecutor {
     this.cameraFacing,
     this.usbStorageEnabled,
     this.usbSerialEnabled,
-    this.lmStudioEnabled,
-    this.lmStudioUrl,
-    this.lmStudioAgentModel,
-    this.systemOneEnabled,
-    this.systemOneUrl,
     this.speakReplies,
     this.workspace,
     this.scenes,
@@ -1162,21 +1160,9 @@ class CompanionExecutor {
   final bool Function()? usbStorageEnabled;
   final bool Function()? usbSerialEnabled;
 
-  /// Local AI (LM Studio) settings. local_ai.run_task is refused while
-  /// [lmStudioEnabled] returns false.
-  final bool Function()? lmStudioEnabled;
-  final String Function()? lmStudioUrl;
-  final String Function()? lmStudioAgentModel;
-
   /// Voice output. phone.speak is refused while [speakReplies] returns
   /// false (2026-10-04: voice doomloop fix).
   final bool Function()? speakReplies;
-
-  /// SystemOne tool routing. When [systemOneEnabled] returns true, the
-  /// phone tool list is narrowed per task via [systemOneUrl] before
-  /// sending it to the local model.
-  final bool Function()? systemOneEnabled;
-  final String Function()? systemOneUrl;
 
   /// Camera chosen in Companion Settings when vision.capture omits facing.
   final String Function()? cameraFacing;
@@ -1287,8 +1273,8 @@ class CompanionExecutor {
           return await _screenshot(params);
         case 'voice.stop':
           return await _stopSpeak();
-        case 'local_ai.run_task':
-          return await _localAiRunTask(params);
+        case 'camera.capture':
+          return await _cameraCapture(params);
         case 'voice.listen':
           return await _listen(params);
         case 'phone.speak':
@@ -1505,34 +1491,22 @@ class CompanionExecutor {
     return _phone('phone.sms', {...params, 'send': send});
   }
 
-  Future<Map<String, Object?>> _localAiRunTask(
+  /// The gadget `camera.capture` action: one photo as raw little-endian
+  /// RGB565 (the gateway saves the result as a PNG for the agent). The
+  /// bridge captures + converts natively; no chat post is involved.
+  Future<Map<String, Object?>> _cameraCapture(
     Map<String, Object?> params,
   ) async {
-    if (lmStudioEnabled?.call() != true) {
-      return errorResult('Local AI is disabled in Companion Settings');
-    }
-    final instruction = params['instruction'];
-    if (instruction is! String || instruction.trim().isEmpty) {
-      return errorResult('instruction is required');
-    }
-    final phoneResult = _requirePhone();
-    if (phoneResult is Map<String, Object?>) return phoneResult;
-    final service = LocalAiService(
-      baseUrl: lmStudioUrl?.call() ?? '',
-      model: lmStudioAgentModel?.call() ?? '',
-      phone: phoneResult as PhoneActions,
-      usbStorageEnabled: usbStorageEnabled?.call() == true,
-      usbSerialEnabled: usbSerialEnabled?.call() == true,
-      cameraFacing: cameraFacing?.call() ?? 'back',
-      systemOneEnabled: systemOneEnabled?.call() == true,
-      systemOneUrl: systemOneUrl?.call() ?? 'http://100.68.208.113:8765',
-      speakAllowed: speakReplies?.call() ?? true,
-    );
-    final result = await service.runTask(instruction.trim());
-    if (!result.ok) return errorResult(result.error);
+    final phone = _requirePhone();
+    if (phone is Map<String, Object?>) return phone;
+    final facing = _cameraFacing(params);
+    await display.setStatus('Taking a photo');
+    final shot = await (phone as PhoneActions).captureRgb565(facing: facing);
     return okResult({
-      'text': result.text,
-      'tool_calls': result.toolCalls,
+      'format': 'rgb565le',
+      'width': shot.width,
+      'height': shot.height,
+      'image_b64': base64Encode(shot.data),
     });
   }
 

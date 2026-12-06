@@ -135,6 +135,18 @@ class _FakePhone implements PhoneActions {
   }
 
   @override
+  Future<({int width, int height, Uint8List data})> captureRgb565({
+    String facing = 'back',
+  }) async {
+    lastFacing = facing;
+    return (
+      width: 2,
+      height: 1,
+      data: Uint8List.fromList([0x00, 0xF8, 0xE0, 0x07]),
+    );
+  }
+
+  @override
   Future<Uint8List> recordWav(int seconds) async => Uint8List.fromList([4, 5]);
 
   @override
@@ -335,36 +347,29 @@ void main() {
       expect((sent['payload'] as Map)['send'], isTrue);
     });
 
-    test('local_ai.run_task is refused while local AI is disabled', () async {
+    test('camera.capture is registered in the command specs', () {
+      final specs = companionCommandSpecs(screenWidth: 1080, screenHeight: 2400);
+      expect(specs.containsKey('camera.capture'), isTrue);
+      expect(specs.containsKey('local_ai.run_task'), isFalse);
+    });
+
+    test('camera.capture returns gateway-shaped RGB565', () async {
       final phone = _FakePhone();
-      var enabled = false;
-      final gated = CompanionExecutor(
+      final exec = CompanionExecutor(
         display: display,
         health: _FakeHealth(),
         phone: phone,
-        lmStudioEnabled: () => enabled,
-        lmStudioUrl: () => 'http://127.0.0.1:1234',
-        lmStudioAgentModel: () => '',
       );
-      final blocked = await gated.run(
-        'local_ai.run_task',
-        {'instruction': 'take a photo'},
-        null,
-      );
-      expect(blocked['ok'], isFalse);
-      expect(blocked['error'], contains('disabled'));
-
-      enabled = true;
-      final missing = await gated.run('local_ai.run_task', {}, null);
-      expect(missing['ok'], isFalse);
-      expect(missing['error'], contains('instruction'));
-    });
-
-    test('local_ai.run_task is registered in the command specs', () {
-      final specs = companionCommandSpecs(screenWidth: 1080, screenHeight: 2400);
-      final spec = specs['local_ai.run_task'] as Map<String, Object?>;
-      final required = spec['required'] as Map<String, Object?>;
-      expect(required.containsKey('instruction'), isTrue);
+      final result = await exec.run('camera.capture', {
+        'facing': 'front',
+      }, null);
+      expect(result['ok'], isTrue);
+      final payload = result['payload'] as Map<String, Object?>;
+      expect(payload['format'], 'rgb565le');
+      expect(payload['width'], 2);
+      expect(payload['height'], 1);
+      expect(payload['image_b64'], 'APjgBw==');
+      expect(phone.lastFacing, 'front');
     });
 
     test('vision posts the camera bytes into chat', () async {

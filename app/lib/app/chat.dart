@@ -97,6 +97,11 @@ class ChatHistory {
   /// Spoken when an assistant reply finishes.
   void Function(String text)? onAssistantDone;
 
+  /// Like [onAssistantDone], but for replies Hermes speaks itself
+  /// (the done event carried `has_audio`): the app updates captions and
+  /// status but must not run its own TTS for the text.
+  void Function(String text)? onAssistantSpoken;
+
   /// Live caption text while a reply is streaming or has just finished.
   void Function(String text)? onCaption;
 
@@ -310,7 +315,7 @@ class ChatHistory {
           _text(payload['display_text']) ??
           _text(payload['content']) ??
           _text(payload['text']);
-      _finishAssistant(serverId, full);
+      _finishAssistant(serverId, full, hasAudio: payload['has_audio'] == true);
     }
   }
 
@@ -340,7 +345,11 @@ class ChatHistory {
     if (message.text.trim().isNotEmpty) onCaption?.call(message.text);
   }
 
-  void _finishAssistant(String serverId, String? full) {
+  void _finishAssistant(
+    String serverId,
+    String? full, {
+    bool hasAudio = false,
+  }) {
     final message = _byServer(serverId) ?? _createAssistant(serverId);
     if (full != null && full.length >= message.text.length) {
       message.text = full;
@@ -356,7 +365,13 @@ class ChatHistory {
     }
     // Including an empty finish, so a turn that produced no text still
     // leaves the face. A repeat of the same message does not.
-    if (finishedNow) onAssistantDone?.call(message.text);
+    if (finishedNow) {
+      if (hasAudio && onAssistantSpoken != null) {
+        onAssistantSpoken?.call(message.text);
+      } else {
+        onAssistantDone?.call(message.text);
+      }
+    }
   }
 
   /// Replace the latest "Voice note" bubble with what Muse heard.

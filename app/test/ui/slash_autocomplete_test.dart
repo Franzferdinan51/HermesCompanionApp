@@ -53,7 +53,7 @@ void main() {
     test('empty query returns all commands', () {
       expect(
         matchingSlashCommands('').map((c) => c.name),
-        containsAll(['photo', 'voice', 'local', 'speak']),
+        containsAll(['photo', 'voice', 'speak']),
       );
     });
 

@@ -22,6 +22,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hermes_companion/app/approval_notifications.dart';
 import 'package:hermes_companion/app/approval_service.dart';
@@ -176,11 +177,6 @@ Future<void> main() async {
     cameraFacing: () => presentation.settings.cameraFacing,
     usbStorageEnabled: () => presentation.settings.usbStorageEnabled,
     usbSerialEnabled: () => presentation.settings.usbSerialEnabled,
-    lmStudioEnabled: () => presentation.settings.lmStudioEnabled,
-    lmStudioUrl: () => presentation.settings.lmStudioUrl,
-    lmStudioAgentModel: () => presentation.settings.lmStudioAgentModel,
-    systemOneEnabled: () => presentation.settings.systemOneEnabled,
-    systemOneUrl: () => presentation.settings.systemOneUrl,
     speakReplies: () => presentation.settings.speakReplies,
     homeConfig: () async {
       const secrets = HomeSecretsStore();
@@ -224,13 +220,84 @@ Future<void> main() async {
   // button-less choice cards (previously the stream had no subscriber).
   service.onDisplayCard.listen((card) {
     try {
+      final lines = <String>[
+        if (card.body.isNotEmpty) card.body,
+        ...card.items,
+        if (card.progress != null) 'Progress: ${card.progress}%',
+        if (card.qr != null && card.qr!.isNotEmpty) card.qr!,
+      ];
       ChoiceCardStore.instance.show(
         title: card.title,
-        text: card.body,
+        text: lines.join('\n'),
         ttlSeconds: card.ttl.inSeconds,
       );
     } catch (_) {
       // A bad server card must never break the link loop.
+    }
+  });
+  // Gateway choice questions render on the stage as tappable cards;
+  // the pick goes back as a choice.reply. One at a time, like the
+  // gateway itself enforces.
+  String? pendingChoiceCardId;
+  String? pendingChoiceId;
+  ChoiceCardStore.instance.addListener(() {
+    final choice = ChoiceCardStore.instance.lastChoice;
+    if (choice == null ||
+        pendingChoiceCardId == null ||
+        choice.cardId != pendingChoiceCardId) {
+      return;
+    }
+    final index = int.tryParse(choice.buttonId);
+    final hermesId = pendingChoiceId;
+    pendingChoiceCardId = null;
+    pendingChoiceId = null;
+    if (index != null && hermesId != null) {
+      service.replyChoice(hermesId, index);
+    }
+  });
+  service.onChoice.listen((choice) {
+    try {
+      final card = ChoiceCardStore.instance.show(
+        title: choice.title,
+        buttons: [
+          for (var i = 0; i < choice.options.length; i++)
+            CardButton(id: '$i', label: choice.options[i]),
+        ],
+        ttlSeconds: (choice.ttlSeconds ?? 60).round(),
+      );
+      pendingChoiceCardId = card.id;
+      pendingChoiceId = choice.id;
+    } catch (_) {
+      // A malformed choice must never break the link loop.
+    }
+  });
+  service.onChoiceClosed.listen((id) {
+    if (pendingChoiceId == id) {
+      pendingChoiceCardId = null;
+      pendingChoiceId = null;
+      ChoiceCardStore.instance.clear();
+    }
+  });
+  // Spoken replies from Hermes play through the gateway speech player
+  // (speaking pose included); the matching text reply is routed to
+  // onAssistantSpoken below so local TTS does not double-speak it.
+  service.onSpokenAudio.listen((audio) {
+    unawaited(_gatewaySpeech.play(audio.wavBytes, presentation));
+  });
+  // The answering profile's face becomes the stage character, through
+  // the same applyCharacter path as the bundled avatar. A null face
+  // (profile has none) restores the bundled Hermes avatar.
+  service.onFaceImage.listen((face) async {
+    final png = face.pngBytes;
+    if (png != null) {
+      presentation.applyCharacter(png);
+      return;
+    }
+    try {
+      final data = await rootBundle.load('assets/avatar/hermes.png');
+      presentation.applyCharacter(data.buffer.asUint8List());
+    } catch (_) {
+      // No bundled avatar available; keep the current character.
     }
   });
   // Server-sent working status drives the agent status line in chat.
@@ -279,6 +346,23 @@ Future<void> main() async {
   chat.onHeard = (text) {
     final caption = captionFromReply(text);
     if (caption.isNotEmpty) presentation.applyStatus(caption);
+  };
+  chat.onAssistantSpoken = (text) {
+    // Hermes spoke this reply itself (gateway audio): captions, status
+    // and any character image in the reply still apply, but the local
+    // TTS path must not run. The gateway speech player owns the
+    // speaking pose while its audio plays.
+    final live = LiveModeController.active;
+    if (live != null && live.deliverReply(text)) return;
+    final image = httpsImageUrlInReply(text);
+    if (image != null) {
+      unawaited(_drawChatCharacter(display, image));
+    }
+    final caption = captionFromReply(text);
+    if (caption.isNotEmpty) {
+      presentation.applyStatus(caption);
+      unawaited(settings.saveStatus(caption));
+    }
   };
   chat.onAssistantDone = (text) {
     // A live (hands-free) session owns its turns: it shows the reply text,
@@ -369,6 +453,49 @@ Future<void> _speakReply(
   }
 }
 
+/// Plays Hermes' own spoken replies (gateway audio streams, already
+/// WAV-wrapped by the service). Mirrors [_speakReply]'s pose discipline:
+/// the speaking pose is held while the clip plays, and a newer clip (or
+/// [stop]) supersedes an older one.
+class _GatewaySpeech {
+  final AudioPlayer _player = AudioPlayer();
+  int _generation = 0;
+  PresentationState? _presentation;
+
+  Future<void> play(Uint8List wavBytes, PresentationState presentation) async {
+    final generation = ++_generation;
+    _presentation = presentation;
+    presentation.applyPose(AvatarPose.speaking);
+    try {
+      await _player.stop();
+      await _player.play(BytesSource(wavBytes));
+      await _player.onPlayerComplete.first;
+    } catch (_) {
+      // A clip that fails to play must not wedge the pose.
+    } finally {
+      if (generation == _generation &&
+          presentation.pose == AvatarPose.speaking) {
+        presentation.applyPose(AvatarPose.idle);
+      }
+    }
+  }
+
+  Future<void> stop() async {
+    _generation++;
+    try {
+      await _player.stop();
+    } catch (_) {
+      // Already idle.
+    }
+    final presentation = _presentation;
+    if (presentation != null && presentation.pose == AvatarPose.speaking) {
+      presentation.applyPose(AvatarPose.idle);
+    }
+  }
+}
+
+final _GatewaySpeech _gatewaySpeech = _GatewaySpeech();
+
 /// Stop any in-progress speech immediately and return the avatar to idle.
 /// Safe to call when nothing is speaking (effectively a no-op). The
 /// caption is untouched — it was set separately.
@@ -377,6 +504,7 @@ Future<void> stopSpeaking(
   PresentationState presentation,
 ) async {
   _speakReplyGeneration++;
+  await _gatewaySpeech.stop();
   try {
     await phone.stopSpeak();
   } on PhoneActionException {

@@ -154,6 +154,8 @@ class HermesGadgetClient {
   bool _wantStop = true;
   bool _loopRunning = false;
   int _msgSeq = 0;
+  int _streamSeq = 0;
+  final Map<int, int> _audioSeq = {};
   int _heartbeatSeconds = 20;
   DateTime _lastInbound = DateTime.fromMillisecondsSinceEpoch(0);
   String? _sessionId;
@@ -471,6 +473,72 @@ class HermesGadgetClient {
 
   /// Asks the gateway to switch this device to profile [profile].
   void selectProfile(String profile) => _sendJson(buildProfileSelect(profile));
+
+  // -- audio uplink (device -> gateway speech) ---------------------------
+
+  /// Opens an utterance: sends `audio.start` and returns its ids. Feed
+  /// PCM16 chunks with [sendAudioChunk], then close with
+  /// [endAudioUtterance] (transcribe) or [cancelAudioUtterance] (drop).
+  ({String id, int stream}) beginAudioUtterance({
+    int rate = 16000,
+    bool interpret = false,
+  }) {
+    final id = 'a${++_msgSeq}';
+    final stream = ++_streamSeq & 0x3F;
+    _audioSeq[stream] = 0;
+    _sendJson(buildAudioStart(id, stream, rate, interpret: interpret));
+    return (id: id, stream: stream);
+  }
+
+  /// Sends one PCM16 chunk of an open utterance, framed into binary
+  /// audio-channel frames of at most 8 KiB with per-stream sequencing
+  /// (the gateway counts sequence gaps, so order matters).
+  void sendAudioChunk(int stream, Uint8List pcm) {
+    var seq = _audioSeq[stream] ?? 0;
+    var offset = 0;
+    while (offset < pcm.length) {
+      final end = offset + 8192 <= pcm.length ? offset + 8192 : pcm.length;
+      sendBinaryFrame(
+        hermesChannelAudio,
+        stream,
+        seq & 0xFFFF,
+        Uint8List.sublistView(pcm, offset, end),
+      );
+      seq += 1;
+      offset = end;
+    }
+    _audioSeq[stream] = seq;
+  }
+
+  /// Closes an utterance for transcription. [durationMs] is the
+  /// recording length the gateway cross-checks against the byte count.
+  void endAudioUtterance(String id, int stream, int durationMs) {
+    _audioSeq.remove(stream);
+    _sendJson(buildAudioEnd(id, stream, durationMs));
+  }
+
+  /// Drops an utterance without transcription.
+  void cancelAudioUtterance(String id, int stream, [String reason = 'cancelled']) {
+    _audioSeq.remove(stream);
+    _sendJson(buildAudioCancel(id, stream, reason));
+  }
+
+  /// One-shot utterance: the whole recorded PCM16 buffer between
+  /// `audio.start` and `audio.end` (the phone bridge records first and
+  /// hands over the finished buffer, so the frames go out back-to-back;
+  /// the gateway accepts that — it reassembles by stream + sequence).
+  /// Returns the utterance id.
+  String sendAudioUtterance(
+    Uint8List pcm, {
+    int rate = 16000,
+    bool interpret = false,
+  }) {
+    final u = beginAudioUtterance(rate: rate, interpret: interpret);
+    sendAudioChunk(u.stream, pcm);
+    final durationMs = (pcm.length * 1000 / (rate * 2)).round();
+    endAudioUtterance(u.id, u.stream, durationMs);
+    return u.id;
+  }
 
   /// Releases the streams. The client cannot be restarted after this.
   Future<void> dispose() async {

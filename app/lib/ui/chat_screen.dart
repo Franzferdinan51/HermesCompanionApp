@@ -35,7 +35,6 @@ import '../app/activity_log.dart';
 import '../app/agent_status.dart';
 import '../app/chat.dart';
 import '../app/chat_store.dart';
-import '../app/lmstudio_client.dart';
 import '../app/outbox.dart';
 import '../app/share_intake.dart';
 import '../src/gadget/service.dart';
@@ -186,7 +185,6 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _handleSlash(String text) async {
     final parts = text.substring(1).split(RegExp(r'\s+'));
     final cmd = parts[0].toLowerCase();
-    final arg = parts.length > 1 ? parts.sublist(1).join(' ').trim() : '';
     switch (cmd) {
       case 'photo':
         _controller.clear();
@@ -194,13 +192,6 @@ class _ChatScreenState extends State<ChatScreen> {
       case 'voice':
         _controller.clear();
         _showError('Hold the mic button to record a voice note.');
-      case 'local':
-        if (arg.isEmpty) {
-          _showError('Usage: /local <what should the local model do>');
-        } else {
-          _controller.clear();
-          await _askLocalAiWith(arg);
-        }
       case 'speak':
         _controller.clear();
         final reply = AppScope.of(context).chat.lastReply;
@@ -278,101 +269,6 @@ class _ChatScreenState extends State<ChatScreen> {
     await _store?.setArchived(next);
   }
 
-  /// Run the composer's text (or a prompted instruction) through the local
-  /// AI model via LM Studio. The model can use phone tools to act.
-  Future<void> _askLocalAi() => _askLocalAiWith('');
-
-  /// Same as [_askLocalAi] but with a pre-supplied instruction (slash cmd).
-  Future<void> _askLocalAiWith(String preset) async {
-    final scope = AppScope.of(context);
-    final settings = scope.presentation.settings;
-    if (!settings.lmStudioEnabled) {
-      _showError('Local AI is disabled. Turn it on in Settings.');
-      return;
-    }
-    var instruction = preset.trim().isNotEmpty
-        ? preset.trim()
-        : _controller.text.trim();
-    if (instruction.isEmpty) {
-      instruction = await _promptInstruction() ?? '';
-      if (instruction.trim().isEmpty) return;
-      instruction = instruction.trim();
-    }
-    _controller.clear();
-    final id = scope.chat.addSending('Local AI: $instruction');
-    _scrollToEnd();
-    scope.presentation.applyStatus('Asking local AI...');
-    // Canvas documents created/updated by the agent surface as tappable
-    // cards in chat once the run finishes.
-    final canvasEvents = <({String docId, String title, bool updated})>[];
-    final service = LocalAiService(
-      baseUrl: settings.lmStudioUrl,
-      model: settings.lmStudioAgentModel,
-      phone: scope.phone,
-      usbStorageEnabled: settings.usbStorageEnabled,
-      usbSerialEnabled: settings.usbSerialEnabled,
-      cameraFacing: settings.cameraFacing,
-      systemOneEnabled: settings.systemOneEnabled,
-      systemOneUrl: settings.systemOneUrl,
-      speakAllowed: settings.speakReplies,
-      onCanvasDocument: (docId, title, updated) =>
-          canvasEvents.add((docId: docId, title: title, updated: updated)),
-    );
-    final result = await service.runTask(instruction);
-    if (!mounted) return;
-    scope.chat.markSent(id);
-    scope.presentation.applyStatus('');
-    if (result.ok) {
-      final answer = result.text.isEmpty
-          ? '(local AI finished with no text)'
-          : result.text;
-      scope.chat.addLocalAssistant(answer);
-      for (final event in canvasEvents) {
-        scope.chat.addCanvasCard(
-          docId: event.docId,
-          title: event.title,
-          updated: event.updated,
-        );
-      }
-    } else {
-      scope.chat.addLocalAssistant('Local AI error: ${result.error}');
-    }
-    _scrollToEnd();
-  }
-
-  /// Prompt for a task instruction when the composer is empty.
-  Future<String?> _promptInstruction() async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ask local AI'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          minLines: 2,
-          decoration: const InputDecoration(
-            hintText: 'What should the local model do?',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Ask'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
-
   static String _short(String text) {
     final t = text.trim();
     return t.length > 60 ? '${t.substring(0, 60)}...' : t;
@@ -390,14 +286,28 @@ class _ChatScreenState extends State<ChatScreen> {
               : 'Photo')
         : text;
     final first = attachments.isNotEmpty ? attachments.first : null;
+    // A pure voice note (no typed caption) uploads as gadget audio for
+    // Hermes STT instead of degrading to a text label; the transcript
+    // comes back as a `transcript` event and lands on this bubble.
+    final voiceAttachment =
+        attachments.length == 1 &&
+            attachments.first.mimeType == 'audio/wav'
+        ? attachments.first
+        : null;
+    final pureVoice =
+        voiceAttachment != null &&
+        (text.isEmpty || text == '\u{1F3A4} Voice note');
     final id = scope.chat.addSending(
-      shown,
+      pureVoice ? 'Voice note' : shown,
       attachmentBytes: first?.bytes,
       attachmentMime: first?.mimeType,
       attachmentName: first?.filename,
     );
     _scrollToEnd();
-    final result = await scope.service.sendChat(text, null, attachments);
+    final result =
+        pureVoice && scope.service.sendVoiceNote(voiceAttachment.bytes)
+        ? <String, Object?>{'ok': true}
+        : await scope.service.sendChat(text, null, attachments);
     if (!mounted) return;
     final isVoice = attachments.any((a) => a.mimeType.startsWith('audio/'));
     final isPhoto = attachments.any((a) => a.mimeType.startsWith('image/'));
@@ -988,8 +898,7 @@ class _ChatScreenState extends State<ChatScreen> {
               onListenStart: _startVoice,
               onListenEnd: _stopVoice,
               onCapture: _capture,
-              onLocalAi: _askLocalAi,
-              onRemovePending: _removePendingAttachment,
+                  onRemovePending: _removePendingAttachment,
               onLiveMode: _openLiveMode,
             ),
           // Small breathing room below the composer; navigation is a
@@ -1910,7 +1819,6 @@ class _Composer extends StatelessWidget {
     required this.onListenStart,
     required this.onListenEnd,
     required this.onCapture,
-    required this.onLocalAi,
     required this.onRemovePending,
     required this.onLiveMode,
   });
@@ -1927,7 +1835,6 @@ class _Composer extends StatelessWidget {
   final VoidCallback onListenStart;
   final VoidCallback onListenEnd;
   final VoidCallback onCapture;
-  final Future<void> Function() onLocalAi;
   final void Function(int index) onRemovePending;
   final VoidCallback onLiveMode;
 
@@ -1954,11 +1861,6 @@ class _Composer extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              IconButton(
-                tooltip: 'Ask local AI (LM Studio)',
-                onPressed: ready ? onLocalAi : null,
-                icon: const Icon(Icons.smart_toy_outlined),
-              ),
               IconButton(
                 tooltip: 'Show the camera',
                 onPressed: ready && !capturing ? onCapture : null,

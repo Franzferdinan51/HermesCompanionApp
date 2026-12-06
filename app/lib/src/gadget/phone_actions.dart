@@ -32,6 +32,18 @@ abstract class PhoneActions {
   /// One JPEG from the [facing] camera (`back` or `front`).
   Future<Uint8List> captureJpeg({String facing = 'back'});
 
+  /// One photo as raw little-endian RGB565 pixels (at most 640x512),
+  /// for the gadget `camera.capture` action. The default implementation
+  /// reports the capture as unsupported; the Android bridge overrides
+  /// it with a native capture + conversion.
+  Future<({int width, int height, Uint8List data})> captureRgb565({
+    String facing = 'back',
+  }) {
+    throw const PhoneActionException(
+      'RGB565 camera capture is not supported on this device',
+    );
+  }
+
   /// A mono 16-bit PCM WAV recorded for [seconds] (already capped).
   Future<Uint8List> recordWav(int seconds);
 

@@ -128,6 +128,7 @@ class PhoneBridge(private val activity: MainActivity) {
             try {
                 when (call.method) {
                     "captureJpeg" -> captureJpeg(result, call.argument<String>("facing") ?: "back")
+                    "captureRgb565" -> captureRgb565(result, call.argument<String>("facing") ?: "back")
                     "adbInfo" -> adbInfo(result)
                     "startRecording" -> {
                         startRecording()
@@ -300,6 +301,67 @@ class PhoneBridge(private val activity: MainActivity) {
         } catch (e: Exception) {
             finish(e.message ?: "camera failed", null)
         }
+    }
+
+    /**
+     * One photo as raw little-endian RGB565 for the gadget
+     * `camera.capture` action (the gateway caps it at 640x512 and saves
+     * it as a PNG). Reuses the JPEG capture, then converts natively.
+     */
+    private fun captureRgb565(result: MethodChannel.Result, facing: String) {
+        val wrapped = object : MethodChannel.Result {
+            override fun success(payload: Any?) {
+                val bytes = payload as? ByteArray
+                if (bytes == null || bytes.isEmpty()) {
+                    result.error("phone", "the camera returned nothing", null)
+                    return
+                }
+                try {
+                    result.success(jpegToRgb565(bytes))
+                } catch (e: Exception) {
+                    result.error("phone", e.message ?: "rgb565 conversion failed", null)
+                }
+            }
+
+            override fun error(code: String, message: String?, details: Any?) {
+                result.error(code, message, details)
+            }
+
+            override fun notImplemented() {
+                result.notImplemented()
+            }
+        }
+        captureJpeg(wrapped, facing)
+    }
+
+    private fun jpegToRgb565(bytes: ByteArray): Map<String, Any?> {
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("camera image could not be decoded")
+        val oriented = rotateByExif(bytes, decoded)
+        val scale = minOf(640f / oriented.width, 512f / oriented.height, 1f)
+        val w = (oriented.width * scale).toInt().coerceAtLeast(1)
+        val h = (oriented.height * scale).toInt().coerceAtLeast(1)
+        val scaled = if (w != oriented.width || h != oriented.height) {
+            Bitmap.createScaledBitmap(oriented, w, h, true)
+        } else {
+            oriented
+        }
+        val pixels = IntArray(w * h)
+        scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+        val out = ByteArray(w * h * 2)
+        for (i in pixels.indices) {
+            val px = pixels[i]
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            val v = ((r and 0xF8) shl 8) or ((g and 0xFC) shl 3) or (b shr 3)
+            out[i * 2] = (v and 0xFF).toByte()
+            out[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+        }
+        if (scaled !== oriented) scaled.recycle()
+        if (oriented !== decoded) oriented.recycle()
+        decoded.recycle()
+        return mapOf("width" to w, "height" to h, "data" to out)
     }
 
     private fun openStillSession(
