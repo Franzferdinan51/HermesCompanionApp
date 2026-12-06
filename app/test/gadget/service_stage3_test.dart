@@ -131,7 +131,16 @@ void main() {
         2,
         1,
       )!;
-      expect(png.sublist(0, 8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      expect(png.sublist(0, 8), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
       final view = ByteData.sublistView(png);
       expect(view.getUint32(16), 2); // IHDR width
       expect(view.getUint32(20), 1); // IHDR height
@@ -186,7 +195,10 @@ void main() {
               'payload': {'battery_level': 87, 'charging': false},
             };
           }
-          return {'ok': true, 'payload': {'echo': command}};
+          return {
+            'ok': true,
+            'payload': {'echo': command},
+          };
         },
         version: '0.1.0',
         askApproval:
@@ -326,61 +338,67 @@ void main() {
       await sub.cancel();
     }, timeout: const Timeout(Duration(seconds: 20)));
 
-    test('buddy.* aliases route to phone commands; payload is unwrapped',
-        () async {
-      final conn = await pairedConnection();
-      conn.send({
-        'type': 'action',
-        'id': 'a1',
-        'name': 'buddy.vibrate',
-        'args': <String, Object?>{},
-      });
-      final r1 = await conn.waitFor('action.result');
-      expect(ranCommands.map((c) => c.$1), contains('phone.vibrate'));
-      expect(r1['ok'], isTrue);
-      expect((r1['result'] as Map)['echo'], 'phone.vibrate');
+    test(
+      'buddy.* aliases route to phone commands; payload is unwrapped',
+      () async {
+        final conn = await pairedConnection();
+        conn.send({
+          'type': 'action',
+          'id': 'a1',
+          'name': 'buddy.vibrate',
+          'args': <String, Object?>{},
+        });
+        final r1 = await conn.waitFor('action.result');
+        expect(ranCommands.map((c) => c.$1), contains('phone.vibrate'));
+        expect(r1['ok'], isTrue);
+        expect((r1['result'] as Map)['echo'], 'phone.vibrate');
 
-      conn.send({
-        'type': 'action',
-        'id': 'a2',
-        'name': 'buddy.notify',
-        'args': {'title': 'Hi', 'body': 'there'},
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      final notify = ranCommands.firstWhere((c) => c.$1 == 'phone.notify');
-      expect(notify.$2['title'], 'Hi');
-      expect(notify.$2['text'], 'there');
+        conn.send({
+          'type': 'action',
+          'id': 'a2',
+          'name': 'buddy.notify',
+          'args': {'title': 'Hi', 'body': 'there'},
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final notify = ranCommands.firstWhere((c) => c.$1 == 'phone.notify');
+        expect(notify.$2['title'], 'Hi');
+        expect(notify.$2['text'], 'there');
 
-      conn.send({
-        'type': 'action',
-        'id': 'a3',
-        'name': 'buddy.battery',
-        'args': <String, Object?>{},
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      final results = conn.received
-          .where((m) => m['type'] == 'action.result')
-          .toList();
-      final battery = results.firstWhere((m) => m['id'] == 'a3');
-      expect((battery['result'] as Map)['battery_pct'], 87);
-    }, timeout: const Timeout(Duration(seconds: 20)));
+        conn.send({
+          'type': 'action',
+          'id': 'a3',
+          'name': 'buddy.battery',
+          'args': <String, Object?>{},
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final results = conn.received
+            .where((m) => m['type'] == 'action.result')
+            .toList();
+        final battery = results.firstWhere((m) => m['id'] == 'a3');
+        expect((battery['result'] as Map)['battery_pct'], 87);
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
 
-    test('camera.capture result reaches the gateway in gateway shape',
-        () async {
-      final conn = await pairedConnection();
-      conn.send({
-        'type': 'action',
-        'id': 'a9',
-        'name': 'camera.capture',
-        'args': {'facing': 'front'},
-      });
-      final result = await conn.waitFor('action.result');
-      expect(result['ok'], isTrue);
-      final payload = result['result'] as Map;
-      expect(payload['format'], 'rgb565le');
-      expect(payload['width'], 2);
-      expect(payload['image_b64'], 'AAAA');
-    }, timeout: const Timeout(Duration(seconds: 20)));
+    test(
+      'camera.capture result reaches the gateway in gateway shape',
+      () async {
+        final conn = await pairedConnection();
+        conn.send({
+          'type': 'action',
+          'id': 'a9',
+          'name': 'camera.capture',
+          'args': {'facing': 'front'},
+        });
+        final result = await conn.waitFor('action.result');
+        expect(result['ok'], isTrue);
+        final payload = result['result'] as Map;
+        expect(payload['format'], 'rgb565le');
+        expect(payload['width'], 2);
+        expect(payload['image_b64'], 'AAAA');
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
 
     test('spoken reply audio assembles to WAV and flags the turn', () async {
       final conn = await pairedConnection();
@@ -406,11 +424,18 @@ void main() {
       expect(spoken.single.turn, 'turn-9');
       final decoded = pcmFromWav(spoken.single.wavBytes)!;
       expect(decoded.pcm, [1, 0, 2, 0, 3, 0, 4, 0]);
-      final done = chatEvents.firstWhere(
+      // The reply text lands as a snapshot replace; the finish event
+      // for the same turn carries the has_audio flag.
+      final replaced = chatEvents.firstWhere(
         (p) => p['text'] == 'spoken words',
         orElse: () => const {},
       );
-      expect(done['has_audio'], isTrue);
+      expect(replaced['message_id'], 'turn-9');
+      final done = chatEvents.firstWhere(
+        (p) => p['has_audio'] == true,
+        orElse: () => const {},
+      );
+      expect(done['message_id'], 'turn-9');
       await sub.cancel();
       await chatSub.cancel();
     }, timeout: const Timeout(Duration(seconds: 20)));

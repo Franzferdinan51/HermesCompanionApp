@@ -255,8 +255,7 @@ class GadgetService {
   String _lastCommand = '';
   String _lastCommandResult = '';
   final List<String> _linkLog = [];
-  final StreamController<void> _linkEvents =
-      StreamController<void>.broadcast();
+  final StreamController<void> _linkEvents = StreamController<void>.broadcast();
 
   Stream<ConnectionState> get onStateChanged => _state.stream;
   Stream<ChatEvent> get onChatEvent => _chatEvents.stream;
@@ -524,40 +523,63 @@ class GadgetService {
   }
 
   void _onChatEvent(HermesChatEvent event) {
-    final (name, payload) = switch (event) {
-      HermesTurnStarted e => (
-        'delta.message_start',
-        <String, Object?>{'message_id': e.turn, 'id': e.turn},
-      ),
-      HermesTranscript e => (
-        'transcript',
-        <String, Object?>{'text': e.text, 'transcript': e.text},
-      ),
-      HermesStatusUpdate e => (
-        'agent.status',
-        <String, Object?>{'status': e.text, 'activity_code': e.text},
-      ),
-      HermesReplyDelta e => (
-        'delta.text_append',
-        <String, Object?>{'message_id': e.turn, 'id': e.turn, 'text': e.text},
-      ),
-      HermesReply e => (
-        'delta.message_done',
-        <String, Object?>{
-          'message_id': e.turn,
-          'id': e.turn,
-          'text': e.text,
-          'content': e.text,
-          // Hermes is speaking this turn itself: the chat layer routes
-          // it to the silent done-callback so local TTS stays quiet.
-          if (_audioTurns.contains(e.turn)) 'has_audio': true,
-        },
-      ),
-      HermesTurnEnded e => (
-        'delta.message_done',
-        <String, Object?>{'message_id': e.turn, 'id': e.turn},
-      ),
-      HermesNotice e => ('notice', <String, Object?>{'text': e.text}),
+    // The gateway's reply stream is snapshot-based, not chunk-based:
+    // every `reply.delta` carries the reply text SO FAR (the gateway's
+    // draft frames — its stream consumer notes "client animation
+    // consumes snapshots"), and the closing `reply` carries the final
+    // text, which can be SHORTER than the last draft (drafts include
+    // working narration the final answer drops). Both therefore map to
+    // `delta.text_replace`. Appending deltas as chunks duplicates the
+    // text on every frame, and a length-guarded finish then discards
+    // the real answer — the live stage-5 failure, where a tool-heavy
+    // turn's reply never reached the chat history.
+    final events = switch (event) {
+      HermesTurnStarted e => [
+        (
+          'delta.message_start',
+          <String, Object?>{'message_id': e.turn, 'id': e.turn},
+        ),
+      ],
+      HermesTranscript e => [
+        ('transcript', <String, Object?>{'text': e.text, 'transcript': e.text}),
+      ],
+      HermesStatusUpdate e => [
+        (
+          'agent.status',
+          <String, Object?>{'status': e.text, 'activity_code': e.text},
+        ),
+      ],
+      HermesReplyDelta e => [
+        (
+          'delta.text_replace',
+          <String, Object?>{'message_id': e.turn, 'id': e.turn, 'text': e.text},
+        ),
+      ],
+      HermesReply e => [
+        (
+          'delta.text_replace',
+          <String, Object?>{'message_id': e.turn, 'id': e.turn, 'text': e.text},
+        ),
+        (
+          'delta.message_done',
+          <String, Object?>{
+            'message_id': e.turn,
+            'id': e.turn,
+            // Hermes is speaking this turn itself: the chat layer routes
+            // it to the silent done-callback so local TTS stays quiet.
+            if (_audioTurns.contains(e.turn)) 'has_audio': true,
+          },
+        ),
+      ],
+      HermesTurnEnded e => [
+        (
+          'delta.message_done',
+          <String, Object?>{'message_id': e.turn, 'id': e.turn},
+        ),
+      ],
+      HermesNotice e => [
+        ('notice', <String, Object?>{'text': e.text}),
+      ],
     };
     if (event is HermesStatusUpdate && !_workingStatus.isClosed) {
       _workingStatus.add(event.text);
@@ -566,7 +588,9 @@ class GadgetService {
       _notices.add(event.text);
     }
     if (!_chatEvents.isClosed) {
-      _chatEvents.add(ChatEvent(event: name, payload: payload, raw: payload));
+      for (final (name, payload) in events) {
+        _chatEvents.add(ChatEvent(event: name, payload: payload, raw: payload));
+      }
     }
   }
 
@@ -705,10 +729,7 @@ class GadgetService {
   void _onStreamMarker(HermesStreamMessage m) {
     switch (m.type) {
       case 'audio.start':
-        _audioSinks[m.stream] = _AudioSink(
-          rate: m.rate ?? 24000,
-          turn: m.turn,
-        );
+        _audioSinks[m.stream] = _AudioSink(rate: m.rate ?? 24000, turn: m.turn);
         if (m.turn != null) _audioTurns.add(m.turn!);
       case 'audio.end':
         // Grace window: frames queued just ahead of this marker on the
@@ -746,25 +767,25 @@ class GadgetService {
         Timer(const Duration(milliseconds: 100), () {
           final sink = _faceSinks.remove(stream);
           if (sink != null && !_faceImages.isClosed) {
-          // The stream may carry blink/talk band rows after the still
-          // (we advertise frames: false, but tolerate them): the still
-          // is the first width*height RGB565 pixels.
-          final needed = sink.width * sink.height * 2;
-          final still = sink.bytes.length >= needed
-              ? Uint8List.sublistView(sink.bytes, 0, needed)
-              : sink.bytes;
-          final png = rgb565ToPng(still, sink.width, sink.height);
-          if (png != null) {
-            _faceImages.add(
-              GatewayFace(
-                pngBytes: png,
-                profile: sink.profile,
-                hash: sink.hash,
-              ),
-            );
-          } else {
-            _log('face frame too short: ${sink.bytes.length} bytes');
-          }
+            // The stream may carry blink/talk band rows after the still
+            // (we advertise frames: false, but tolerate them): the still
+            // is the first width*height RGB565 pixels.
+            final needed = sink.width * sink.height * 2;
+            final still = sink.bytes.length >= needed
+                ? Uint8List.sublistView(sink.bytes, 0, needed)
+                : sink.bytes;
+            final png = rgb565ToPng(still, sink.width, sink.height);
+            if (png != null) {
+              _faceImages.add(
+                GatewayFace(
+                  pngBytes: png,
+                  profile: sink.profile,
+                  hash: sink.hash,
+                ),
+              );
+            } else {
+              _log('face frame too short: ${sink.bytes.length} bytes');
+            }
           }
         });
       default:

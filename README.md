@@ -2,7 +2,7 @@
 
 Your phone, as a Hermes gadget. Hermes Companion pairs your phone with a **Hermes** gateway through the [Hermes Gadget SDK](https://github.com/Adolanium/hermes-gadget-sdk) and turns it into a living endpoint for your agent: the Hermes character on screen, hold-to-talk voice, spoken replies, cards, on-device approvals, and device actions the agent can run on the phone.
 
-> **Status: port complete (v0.2.0).** The app is fully Hermes: identity, look and character, a native Dart client for the Gadget SDK, the app rewired onto it, and the gadget feature set landed — device actions, approvals, voice both ways, profile face. The old Muse link stack (BLE, Noise, the Muse device API) is deleted, not dormant. Final step before release: a live-verified build paired against a real gateway.
+> **Status: shipped and live-verified (v0.2.0, 2026-12-06).** The app is fully Hermes: identity, look and character, a native Dart client for the Gadget SDK, the app rewired onto it, and the gadget feature set landed — device actions, approvals, voice both ways, profile face. The old Muse link stack (BLE, Noise, the Muse device API) is deleted, not dormant. The release build is installed on the Moto G and verified against the real gateway: pairing approved, chat round-trip answered in-app, and a gateway-invoked `device.health` action executed on the phone with its result reported back.
 
 ## The look
 

@@ -310,6 +310,9 @@ class ChatHistory {
     } else if (name == 'delta.text_append') {
       final text = _text(payload['text']);
       if (text != null && text.isNotEmpty) _appendAssistant(serverId, text);
+    } else if (name == 'delta.text_replace') {
+      final text = _text(payload['text']);
+      if (text != null) _replaceAssistant(serverId, text);
     } else if (name == 'delta.message_done' || name == 'message.assistant') {
       final full =
           _text(payload['display_text']) ??
@@ -343,6 +346,19 @@ class ChatHistory {
     message.status = ChatStatus.sending;
     _emit();
     if (message.text.trim().isNotEmpty) onCaption?.call(message.text);
+  }
+
+  /// Set the streaming bubble's whole text. Snapshot stream frames
+  /// (Hermes `reply.delta` / `reply`) carry the reply text so far —
+  /// never a chunk to append — and the final snapshot is the answer,
+  /// even when it is shorter than the drafts before it.
+  void _replaceAssistant(String serverId, String text) {
+    final message = _byServer(serverId) ?? _createAssistant(serverId);
+    message.text = text;
+    message.streaming = true;
+    message.status = ChatStatus.sending;
+    _emit();
+    if (text.trim().isNotEmpty) onCaption?.call(text);
   }
 
   void _finishAssistant(

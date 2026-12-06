@@ -118,10 +118,15 @@ void main() {
     final chatEvents = <ChatEvent>[];
     final chatSub = service.onChatEvent.listen(chatEvents.add);
     final pairingCodes = <String?>[];
-    final pairingSub = service.onPairing.listen((p) => pairingCodes.add(p?.code));
+    final pairingSub = service.onPairing.listen(
+      (p) => pairingCodes.add(p?.code),
+    );
 
     await service.start();
-    expect(service.sendChat('too early'), completion({'ok': false, 'error': 'not connected to Hermes'}));
+    expect(
+      service.sendChat('too early'),
+      completion({'ok': false, 'error': 'not connected to Hermes'}),
+    );
 
     final conn = await gateway.connectionAt(0);
     await conn.waitFor('hello');
@@ -169,14 +174,21 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     final names = chatEvents.map((e) => e.event).toList();
-    expect(names, containsAllInOrder([
-      'delta.message_start',
-      'delta.text_append',
-      'delta.message_done',
-    ]));
-    final done = chatEvents.firstWhere(
-        (e) => e.event == 'delta.message_done' && e.payload['text'] != null);
-    expect(done.payload['text'], 'hello');
+    expect(
+      names,
+      containsAllInOrder([
+        'delta.message_start',
+        'delta.text_replace',
+        'delta.text_replace',
+        'delta.message_done',
+      ]),
+    );
+    // Deltas and the final reply are snapshots: the last replace before
+    // the finish carries the whole final text.
+    final replaced = chatEvents.lastWhere(
+      (e) => e.event == 'delta.text_replace',
+    );
+    expect(replaced.payload['text'], 'hello');
 
     // Gateway-requested device action runs through RunCommand and is
     // answered with an action result.
