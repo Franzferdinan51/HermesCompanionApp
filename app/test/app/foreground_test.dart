@@ -20,13 +20,13 @@ void main() {
     expect(linkNotificationText('connected', '', 'Pixel Pup'),
         'Connected to Pixel Pup');
     expect(linkNotificationText('connected', '', null),
-        'Connected to your Muse');
-    expect(linkNotificationText('connected', '', ''), 'Connected to your Muse');
+        'Connected to your Hermes');
+    expect(linkNotificationText('connected', '', ''), 'Connected to your Hermes');
   });
 
   test('notification copy prefers live detail while working', () {
-    expect(linkNotificationText('connecting', 'finding your Muse…', null),
-        'finding your Muse…');
+    expect(linkNotificationText('connecting', 'finding your Hermes…', null),
+        'finding your Hermes…');
     expect(linkNotificationText('connecting', '', null), 'Connecting…');
     expect(linkNotificationText('waiting', 'retrying in 4s', null),
         'retrying in 4s');
@@ -37,7 +37,7 @@ void main() {
     expect(linkNotificationText('unpaired', '', null),
         'Not paired — open the app to pair');
     expect(linkNotificationText('stopped', '', null), 'Link stopped');
-    expect(linkNotificationText('bogus', '', null), 'Muse Companion');
+    expect(linkNotificationText('bogus', '', null), 'Hermes Companion');
     expect(linkNotificationText('bogus', 'custom', null), 'custom');
   });
 

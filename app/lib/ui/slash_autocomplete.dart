@@ -52,10 +52,6 @@ const List<SlashCommand> kSlashCommands = <SlashCommand>[
     description: 'How to record and send a voice note',
   ),
   SlashCommand(
-    name: 'local',
-    description: 'Ask the on-device local AI (add your instruction after a space)',
-  ),
-  SlashCommand(
     name: 'speak',
     description: 'Read the last assistant reply aloud',
   ),

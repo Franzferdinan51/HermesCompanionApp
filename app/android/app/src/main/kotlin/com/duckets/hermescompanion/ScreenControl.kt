@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * Accessibility settings. It can read the screen, screenshot it, tap,
  * swipe, and type. It does not run a shell and it does not grant itself.
  */
-class MuseAccessibilityService : AccessibilityService() {
+class HermesAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -61,7 +61,7 @@ class MuseAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile
-        var instance: MuseAccessibilityService? = null
+        var instance: HermesAccessibilityService? = null
     }
 }
 
@@ -111,7 +111,7 @@ object ScreenControl {
             0,
         ) == 1
         if (!master) return false
-        val component = ComponentName(context, MuseAccessibilityService::class.java)
+        val component = ComponentName(context, HermesAccessibilityService::class.java)
         val expected = listOf(component.flattenToString(), component.flattenToShortString())
         val raw = Settings.Secure.getString(
             context.contentResolver,
@@ -123,14 +123,14 @@ object ScreenControl {
     }
 
     fun offMessage(context: Context): String {
-        if (enabled(context) && MuseAccessibilityService.instance == null) {
+        if (enabled(context) && HermesAccessibilityService.instance == null) {
             return "Screen control is turning on. Try again in a moment."
         }
         return OFF
     }
 
     fun startExternal(activity: Activity, context: Context, intent: Intent) {
-        val service = MuseAccessibilityService.instance
+        val service = HermesAccessibilityService.instance
         val foreground = foreground(activity)
         try {
             when {
@@ -249,7 +249,7 @@ object ScreenControl {
         io: Handler,
         result: MethodChannel.Result,
     ) {
-        val service = MuseAccessibilityService.instance
+        val service = HermesAccessibilityService.instance
         if (service == null) {
             result.error("phone", offMessage(context), null)
             return
@@ -390,7 +390,7 @@ object ScreenControl {
         }
         return mapOf(
             "enabled" to enabled(context),
-            "bound" to (MuseAccessibilityService.instance != null),
+            "bound" to (HermesAccessibilityService.instance != null),
             "status" to if (action == "open") "opened" else "ok",
         )
     }
@@ -408,15 +408,15 @@ object ScreenControl {
         return owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
     }
 
-    private fun blocked(context: Context, service: MuseAccessibilityService?, activity: Activity): String {
+    private fun blocked(context: Context, service: HermesAccessibilityService?, activity: Activity): String {
         if (service == null && enabled(context) && !foreground(activity)) {
             return "Screen control is turning on. Try again in a moment."
         }
         return BLOCKED
     }
 
-    private fun requireService(context: Context): MuseAccessibilityService {
-        return MuseAccessibilityService.instance ?: throw IllegalStateException(offMessage(context))
+    private fun requireService(context: Context): HermesAccessibilityService {
+        return HermesAccessibilityService.instance ?: throw IllegalStateException(offMessage(context))
     }
 
     private fun meaningful(raw: String): String {
@@ -427,7 +427,7 @@ object ScreenControl {
 
     @RequiresApi(30)
     private fun captureScreen(
-        service: MuseAccessibilityService,
+        service: HermesAccessibilityService,
         main: Handler,
         io: Handler,
         result: MethodChannel.Result,
@@ -543,7 +543,7 @@ object ScreenControl {
 
     private fun tapText(
         context: Context,
-        service: MuseAccessibilityService,
+        service: HermesAccessibilityService,
         main: Handler,
         text: String,
         long: Boolean,
@@ -593,7 +593,7 @@ object ScreenControl {
 
     private fun gesture(
         main: Handler,
-        service: MuseAccessibilityService,
+        service: HermesAccessibilityService,
         gesture: GestureDescription,
         result: MethodChannel.Result,
         ok: Map<String, Any?>,
@@ -642,7 +642,7 @@ object ScreenControl {
         return GestureDescription.Builder().addStroke(stroke).build()
     }
 
-    private fun roots(service: MuseAccessibilityService): List<AccessibilityNodeInfo> {
+    private fun roots(service: HermesAccessibilityService): List<AccessibilityNodeInfo> {
         val seen = HashSet<Int>()
         val roots = mutableListOf<AccessibilityNodeInfo>()
         service.rootInActiveWindow?.let { root ->

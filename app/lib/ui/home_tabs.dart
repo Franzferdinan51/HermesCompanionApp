@@ -169,7 +169,7 @@ class _NavDrawer extends StatelessWidget {
                   const HermesLogo(size: 40),
                   const SizedBox(width: 12),
                   Text(
-                    'Muse',
+                    'Hermes',
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.2,

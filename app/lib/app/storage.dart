@@ -14,7 +14,7 @@
 //
 // App-layer persistence for the companion app.
 //
-// Bridges the gadget stack's storage abstractions (PairingStore, Identity) and
+// Bridges the Hermes gadget credential store (in src/gadget/hermes) and
 // the settings surface to Flutter's secure/plain storage backends. The pairing
 // record holds secrets, so it lives in flutter_secure_storage; settings and the
 // last caption are non-secret and live in shared_preferences.
@@ -23,65 +23,20 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
-import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'approval_service.dart';
 import 'model.dart';
 
-const String _pairingKey = 'muse_pairing_record';
-const String _identityKey = 'muse_identity_mac';
-const String _sdkTokenKey = 'muse_sdk_token';
-const String _settingsPrefix = 'muse_settings_';
-const String _statusKey = 'muse_last_status';
-const String _introKey = 'muse_intro_sent';
+// Stage 4 rename: pre-port builds stored settings under 'muse_' keys.
+// The Hermes app resets cleanly — the old keys are abandoned, not
+// migrated (no shipped Hermes build ever wrote them; 0.2.0 is the
+// first release line).
+const String _settingsPrefix = 'hermes_settings_';
+const String _statusKey = 'hermes_last_status';
+const String _introKey = 'hermes_intro_sent';
 
-/// PairingStore backed by encrypted device storage.
-class SecurePairingStore implements PairingStore {
-  SecurePairingStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
-
-  @override
-  Future<Map<String, Object?>?> load() async {
-    final raw = await _storage.read(key: _pairingKey);
-    if (raw == null || raw.isEmpty) return null;
-    final decoded = json.decode(raw) as Map<String, dynamic>;
-    return decoded.cast<String, Object?>();
-  }
-
-  @override
-  Future<void> save(Map<String, Object?> pairing) async {
-    await _storage.write(key: _pairingKey, value: json.encode(pairing));
-  }
-
-  @override
-  Future<void> delete() async {
-    await _storage.delete(key: _pairingKey);
-  }
-}
-
-/// Optional gadgets.muse.ai SDK token, kept in encrypted storage.
-///
-/// Community gadgets pair and run without one; when set, the service
-/// reports it on token refresh so API-side gadget features light up.
-class SecureSdkTokenStore {
-  SecureSdkTokenStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
-
-  Future<String?> load() => _storage.read(key: _sdkTokenKey);
-
-  Future<void> save(String token) =>
-      _storage.write(key: _sdkTokenKey, value: token);
-
-  Future<void> delete() => _storage.delete(key: _sdkTokenKey);
-}
-
-const String _openRouterKeyKey = 'muse_openrouter_api_key';
+const String _openRouterKeyKey = 'hermes_openrouter_api_key';
 
 /// OpenRouter API key for cloud TTS, kept in encrypted storage.
 ///
@@ -100,8 +55,8 @@ class OpenRouterKeyStore {
   Future<void> delete() => _storage.delete(key: _openRouterKeyKey);
 }
 
-const String _homeAssistantTokenKey = 'muse_home_assistant_token';
-const String _mqttPasswordKey = 'muse_mqtt_password';
+const String _homeAssistantTokenKey = 'hermes_home_assistant_token';
+const String _mqttPasswordKey = 'hermes_mqtt_password';
 
 /// Home-integration secrets: the Home Assistant long-lived token and the
 /// MQTT password. Like the OpenRouter key, these live ONLY in encrypted
@@ -128,28 +83,6 @@ class HomeSecretsStore {
       _storage.write(key: _mqttPasswordKey, value: password);
 
   Future<void> deleteMqttPassword() => _storage.delete(key: _mqttPasswordKey);
-}
-
-/// A stable device identity persisted across upgrades and unpairings.
-class PersistentIdentity {
-  PersistentIdentity(this._identity);
-
-  final Identity _identity;
-
-  Identity get identity => _identity;
-
-  static Future<PersistentIdentity> loadOrCreate(
-    FlutterSecureStorage storage,
-  ) async {
-    final saved = await storage.read(key: _identityKey);
-    final mac = (saved != null && saved.isNotEmpty && isValidIdentityMac(saved))
-        ? saved
-        : generateMac();
-    if (saved == null || saved != mac) {
-      await storage.write(key: _identityKey, value: mac);
-    }
-    return PersistentIdentity(Identity(mac));
-  }
 }
 
 /// Non-secret settings and the last caption, persisted via shared_preferences.
@@ -204,20 +137,6 @@ class SettingsStore {
           _prefs.getString('${_settingsPrefix}wake_word_model') ?? 'hey_jarvis',
       'wake_word_sensitivity':
           _prefs.getDouble('${_settingsPrefix}wake_word_sensitivity') ?? 0.5,
-      'lm_studio_enabled':
-          _prefs.getBool('${_settingsPrefix}lm_studio_enabled') ?? false,
-      'lm_studio_url':
-          _prefs.getString('${_settingsPrefix}lm_studio_url'),
-      'lm_studio_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_model'),
-      'lm_studio_chat_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_chat_model'),
-      'lm_studio_agent_model':
-          _prefs.getString('${_settingsPrefix}lm_studio_agent_model'),
-      'system_one_enabled':
-          _prefs.getBool('${_settingsPrefix}system_one_enabled') ?? false,
-      'system_one_url':
-          _prefs.getString('${_settingsPrefix}system_one_url'),
       'voice_provider':
           _prefs.getString('${_settingsPrefix}voice_provider'),
       'openrouter_model':
@@ -288,34 +207,6 @@ class SettingsStore {
       '${_settingsPrefix}wake_word_sensitivity',
       settings.wakeWordSensitivity,
     );
-    await _prefs.setBool(
-      '${_settingsPrefix}lm_studio_enabled',
-      settings.lmStudioEnabled,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_url',
-      settings.lmStudioUrl,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_model',
-      settings.lmStudioModel,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_chat_model',
-      settings.lmStudioChatModel,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}lm_studio_agent_model',
-      settings.lmStudioAgentModel,
-    );
-    await _prefs.setBool(
-      '${_settingsPrefix}system_one_enabled',
-      settings.systemOneEnabled,
-    );
-    await _prefs.setString(
-      '${_settingsPrefix}system_one_url',
-      settings.systemOneUrl,
-    );
     await _prefs.setString(
       '${_settingsPrefix}voice_provider',
       settings.voiceProvider,
@@ -379,13 +270,22 @@ class SettingsStore {
     }
   }
 
+  String? loadGatewayHost() => _prefs.getString('hermes_gateway_host');
+
+  int? loadGatewayPort() => _prefs.getInt('hermes_gateway_port');
+
+  Future<void> saveGateway(String host, int port) async {
+    await _prefs.setString('hermes_gateway_host', host);
+    await _prefs.setInt('hermes_gateway_port', port);
+  }
+
   String loadStatus() => _prefs.getString(_statusKey) ?? '';
 
   Future<void> saveStatus(String text) async {
     await _prefs.setString(_statusKey, text);
   }
 
-  /// Whether the one-time setup message was already accepted by Muse.
+  /// Whether the one-time setup message was already accepted by Hermes.
   ///
   /// Opening the app starts a new process. Without this, every launch
   /// posts the initialize message again.
@@ -400,7 +300,7 @@ class SettingsStore {
   AlwaysAllowStore approvalAllowances() => SharedPrefsAlwaysAllowStore(_prefs);
 }
 
-const String _alwaysAllowedToolsKey = 'muse_always_allowed_tools';
+const String _alwaysAllowedToolsKey = 'hermes_always_allowed_tools';
 
 /// Persists "always allow" approval decisions (tool name set) in
 /// SharedPreferences. Tool names are non-secret preferences, not secrets:

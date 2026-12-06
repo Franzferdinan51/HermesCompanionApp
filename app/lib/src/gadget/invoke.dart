@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// One Muse command invocation, in the shapes the gadget link and Hatch
-// have been seen to send. The ESP32 session answers `link.invoke`. Hatch's
-// device channel has also used `device.invoke`, with the command nested
-// under params. A missing or odd shape must still produce a result: a
-// command the phone never answers looks like a timeout on the Muse side.
+// One device-action invocation, in the shapes the executor accepts.
+// The Hermes gadget client translates each gateway `action` frame into
+// this shape (older shapes nest the command under params). A missing or
+// odd shape must still produce a result: a command the phone never
+// answers looks like a timeout on the Hermes side.
 
 /// Methods that travel the control stream and are not commands.
 const Set<String> _controlMethods = {

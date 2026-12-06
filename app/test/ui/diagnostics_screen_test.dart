@@ -14,32 +14,27 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/model.dart';
 import 'package:hermes_companion/app/storage.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
 import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:hermes_companion/ui/diagnostics_screen.dart';
 import 'package:hermes_companion/ui/scope.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../helpers/mock_ble.dart';
 import '../helpers/mock_platform.dart';
 
 void main() {
-  testWidgets('diagnostics shows state, identity and the setup log',
+  testWidgets('diagnostics shows state, identity and the link log',
       (tester) async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final native = MockBleNative()..install();
-    addTearDown(native.uninstall);
     // The copy button awaits the clipboard; the channel must answer.
     final platform = MockPlatformPlugins()..install();
     addTearDown(platform.uninstall);
     PackageInfo.setMockInitialValues(
-      appName: 'Muse Companion',
-      packageName: 'dev.musecompanion.muse_companion',
+      appName: 'Hermes Companion',
+      packageName: 'com.duckets.hermescompanion',
       version: '0.1.0',
       buildNumber: '7',
       buildSignature: '',
@@ -50,35 +45,25 @@ void main() {
     final presentation =
         PresentationState(settings: settings.loadSettings());
     final service = GadgetService(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
       commands: const {},
       runCommand: (_, _, _) async => {'ok': true},
-      pairingStore: MemoryPairingStore(),
       version: '0.1.0',
-    );
-    final ble = BlePeripheralManager(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
-      pairingStore: MemoryPairingStore(),
-      version: '0.1.0',
+      credentialStore: MemoryHermesCredentialStore(),
+      host: '127.0.0.1',
+      port: 1,
     );
     final chat = ChatHistory();
     addTearDown(() async {
       await service.stop();
-      await ble.dispose();
       chat.close();
       presentation.close();
     });
-
-    // A start attempt leaves log lines behind for the tail.
-    await ble.start();
 
     await tester.pumpWidget(AppScope(
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
-      sdkTokens: SecureSdkTokenStore(),
       child: const MaterialApp(
         home: DiagnosticsScreen(),
       ),
@@ -86,10 +71,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Diagnostics'), findsOneWidget);
-    expect(find.text('MuseGadgetCCDDEE'), findsOneWidget);
-    expect(find.text('homelink-ccddee'), findsOneWidget);
+    expect(find.text('Hermes Companion'), findsOneWidget);
+    expect(find.text('127.0.0.1:1'), findsOneWidget);
     expect(find.text('0.1.0+7'), findsOneWidget);
-    expect(find.textContaining('advertising as'), findsOneWidget);
+    expect(find.text('No link activity yet.'), findsOneWidget);
 
     await tester.tap(find.text('Copy'));
     // The clipboard round-trip needs a few frames; pumpAndSettle would

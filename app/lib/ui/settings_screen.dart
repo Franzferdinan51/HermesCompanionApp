@@ -16,23 +16,20 @@
 // facing, permission grants, and the opt-in gates for real calls and texts.
 // Values load from SettingsStore on entry and are persisted (and pushed to
 // the presentation state) as the user changes them. Theme, keep-screen-on
-// and spoken replies are also writable by the Muse through
+// and spoken replies are also writable by the Hermes through
 // `companion.set_display`. Calls, texts, the saved camera, speech volume,
 // the spoken voice, and Screen control are not: only this screen, or the
 // system Accessibility page it opens, can change those.
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../app/wake_word.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/foreground.dart';
-import '../app/lmstudio_client.dart';
 import '../app/model.dart';
 import '../app/phone_bridge.dart';
 import '../app/openrouter_tts.dart';
@@ -51,7 +48,7 @@ import '../app/approval_service.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.onSendChat, this.onBack});
 
-  /// Callback to post a message to the Muse chat.
+  /// Callback to post a message to the Hermes chat.
   final Future<Map<String, Object?>> Function(String, List<ChatAttachment>)?
       onSendChat;
 
@@ -70,7 +67,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _unpairing = false;
   bool? _serviceRunning;
   bool _serviceBusy = false;
-  bool? _sdkSet;
   bool _grantsArmed = false;
   Map<String, Object?> _grants = const {};
   List<SpeechVoice> _voices = const [];
@@ -170,16 +166,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     });
     _refreshServiceState();
     _refreshWakeStatus();
-    scope.sdkTokens
-        .load()
-        .then((saved) {
-          if (mounted) {
-            setState(() => _sdkSet = saved != null && saved.isNotEmpty);
-          }
-        })
-        .catchError((_) {
-          if (mounted) setState(() => _sdkSet = false);
-        });
     if (!_grantsArmed) {
       _grantsArmed = true;
       _refreshGrants();
@@ -298,72 +284,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     try {
       await save(result);
     } catch (_) {}
-  }
-
-  Future<void> _editSdkToken() async {
-    final scope = AppScope.of(context);
-    String initial = '';
-    try {
-      initial = await scope.sdkTokens.load() ?? '';
-    } catch (_) {
-      initial = '';
-    }
-    if (!mounted) return;
-    final controller = TextEditingController(text: initial);
-    final result = await showDialog<String?>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('SDK token'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Optional. From gadgets.muse.ai — reported on token refresh '
-              'for developer gadget features. Empty clears it.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'SDK token',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (result == null || !mounted) return;
-    try {
-      if (result.isEmpty) {
-        await scope.sdkTokens.delete();
-      } else {
-        await scope.sdkTokens.save(result);
-      }
-      scope.service.setSdkToken(result.isEmpty ? null : result);
-      scope.service.wake();
-      setState(() => _sdkSet = result.isNotEmpty);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save the SDK token.')),
-      );
-    }
   }
 
   Future<void> _toggleService() async {
@@ -698,8 +618,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       builder: (context) => AlertDialog(
         title: const Text('Unpair this companion?'),
         content: const Text(
-          'The saved credentials are deleted and the connection drops. '
-          'The device identity is kept, so re-pairing advertises the same name.',
+          'The device credential is deleted and the connection drops. '
+          'Re-pairing enrolls a new device identity that Hermes must approve again.',
         ),
         actions: [
           TextButton(
@@ -743,32 +663,6 @@ class _SettingsScreenState extends State<SettingsScreen>
             connection: _connection,
             unpairing: _unpairing,
             onUnpair: _unpair,
-          ),
-          const SizedBox(height: 16),
-          _SettingCard(
-            title: 'SDK token',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.key_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _sdkSet == null
-                        ? 'Checking…'
-                        : _sdkSet == true
-                        ? 'Set — reported on token refresh.'
-                        : 'Not set — pairing works without it.',
-                  ),
-                ),
-                FilledButton.tonal(
-                  onPressed: _editSdkToken,
-                  child: Text(_sdkSet == true ? 'Edit' : 'Set'),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 16),
           _SettingCard(
@@ -946,7 +840,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const Icon(Icons.record_voice_over_outlined),
                 const SizedBox(width: 12),
                 const Expanded(
-                  child: Text('Read Muse replies aloud on this phone'),
+                  child: Text('Read Hermes replies aloud on this phone'),
                 ),
                 Switch(
                   value: _settings.speakReplies,
@@ -963,7 +857,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'How loud spoken replies are. Same idea as the volume dial on a Muse voice gadget.',
+                  'How loud spoken replies are. Same idea as the volume dial on a Hermes voice gadget.',
                 ),
                 Row(
                   children: [
@@ -996,7 +890,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Spoken replies use the clearest voice on this phone. Pick one to hear a sample. Muse cannot change this.',
+                  'Spoken replies use the clearest voice on this phone. Pick one to hear a sample. Hermes cannot change this.',
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1299,7 +1193,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'The camera button and vision.capture use this camera unless Muse names the other one.',
+                  'The camera button and vision.capture use this camera unless Hermes names the other one.',
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
@@ -1329,7 +1223,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'USB devices plugged in over OTG. Muse can browse flash '
+                  'USB devices plugged in over OTG. Hermes can browse flash '
                   'drives and talk to serial devices. Turn either off to '
                   'block those commands.',
                 ),
@@ -1366,7 +1260,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Smart-home integrations for Muse: Home Assistant '
+                  'Smart-home integrations for Hermes: Home Assistant '
                   'states and services, MQTT publishes. Both strictly '
                   'opt-in. Tokens and passwords stay in encrypted '
                   'storage — commands can never read or change them.',
@@ -1486,7 +1380,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     autocorrect: false,
                     decoration: const InputDecoration(
                       labelText: 'Topic prefix',
-                      hintText: 'muse/',
+                      hintText: 'hermes/',
                       helperText:
                           'Agent publishes stay under this prefix.',
                     ),
@@ -1531,101 +1425,12 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
           const SizedBox(height: 16),
           _SettingCard(
-            title: 'Local AI (LM Studio)',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Let a local model control the phone through LM Studio, '
-                  'bypassing the Muse link. The model gets phone tools and '
-                  'runs tasks on-device.',
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable local AI'),
-                  subtitle: const Text(
-                    'Allow local models to run phone tasks',
-                  ),
-                  value: _settings.lmStudioEnabled,
-                  onChanged: (v) => _commit(
-                    _settings.copyWith(lmStudioEnabled: v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  initialValue: _settings.lmStudioUrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Server URL',
-                    hintText: 'http://100.68.208.113:1234',
-                    border: OutlineInputBorder(),
-                  ),
-                  keyboardType: TextInputType.url,
-                  onChanged: (v) => _commit(
-                    _settings.copyWith(lmStudioUrl: v.trim()),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _ModelSelector(
-                  serverUrl: _settings.lmStudioUrl,
-                  label: 'Chat model',
-                  selectedModel: _settings.lmStudioChatModel,
-                  onChanged: (v) => _commit(
-                    _settings.copyWith(lmStudioChatModel: v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _ModelSelector(
-                  serverUrl: _settings.lmStudioUrl,
-                  label: 'Agent model',
-                  selectedModel: _settings.lmStudioAgentModel,
-                  onChanged: (v) => _commit(
-                    _settings.copyWith(lmStudioAgentModel: v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Use SystemOne tool routing'),
-                  subtitle: const Text(
-                    'Narrow the phone tool list per task via SystemOne',
-                  ),
-                  value: _settings.systemOneEnabled,
-                  onChanged: (v) => _commit(
-                    _settings.copyWith(systemOneEnabled: v),
-                  ),
-                ),
-                if (_settings.systemOneEnabled) ...[
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    initialValue: _settings.systemOneUrl,
-                    decoration: const InputDecoration(
-                      labelText: 'SystemOne URL',
-                      hintText: 'http://100.68.208.113:8765',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.url,
-                    onChanged: (v) => _commit(
-                      _settings.copyWith(systemOneUrl: v.trim()),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: _TestLmStudioButton(settings: _settings),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SettingCard(
             title: 'Auto-capture',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Automatically take photos and post them to the Muse chat. '
+                  'Automatically take photos and post them to the Hermes chat. '
                   'Works without remote commands.',
                 ),
                 const SizedBox(height: 12),
@@ -1696,7 +1501,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'This is how Muse uses the phone the way computer use works on a desktop. It can see the screen, take a screenshot, tap, swipe, type, and open apps while Companion is in the background. You turn it on yourself in system Accessibility settings. It does not run a shell. If the switch is greyed out, open this app in system settings, allow restricted settings, then turn Screen control on.',
+                  'This is how Hermes uses the phone the way computer use works on a desktop. It can see the screen, take a screenshot, tap, swipe, type, and open apps while Companion is in the background. You turn it on yourself in system Accessibility settings. It does not run a shell. If the switch is greyed out, open this app in system settings, allow restricted settings, then turn Screen control on.',
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -1716,7 +1521,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Muse can use this phone: camera, microphone, volume, ringer, brightness, rotation, flashlight, vibration, alarms, timers, media keys, launchable apps, the clipboard, the share sheet, contacts, calendar, location, and notifications you allow. Seeing the screen, tapping, and typing need Screen control above. Wi-Fi, Bluetooth, NFC, and airplane mode open the system panel. Android does not let an app flip those radios itself. Placing a call or sending a text stays off until you turn it on.',
+                  'Hermes can use this phone: camera, microphone, volume, ringer, brightness, rotation, flashlight, vibration, alarms, timers, media keys, launchable apps, the clipboard, the share sheet, contacts, calendar, location, and notifications you allow. Seeing the screen, tapping, and typing need Screen control above. Wi-Fi, Bluetooth, NFC, and airplane mode open the system panel. Android does not let an app flip those radios itself. Placing a call or sending a text stays off until you turn it on.',
                 ),
                 const SizedBox(height: 8),
                 if (_grants.isNotEmpty)
@@ -1785,13 +1590,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Allow Muse to place calls'),
+                  title: const Text('Allow Hermes to place calls'),
                   value: _settings.allowCalls,
                   onChanged: (v) => _commit(_settings.copyWith(allowCalls: v)),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Allow Muse to send texts'),
+                  title: const Text('Allow Hermes to send texts'),
                   value: _settings.allowSendSms,
                   onChanged: (v) =>
                       _commit(_settings.copyWith(allowSendSms: v)),
@@ -1924,26 +1729,30 @@ class _PairingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ble = AppScope.of(context).ble;
+    final service = AppScope.of(context).service;
     final paired =
         connection != ConnectionState.unpaired &&
         connection != ConnectionState.stopped;
     return _SettingCard(
-      title: 'Pairing',
+      title: 'Hermes link',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.bluetooth, color: theme.colorScheme.primary),
+              Icon(Icons.link_outlined, color: theme.colorScheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(ble.deviceName, style: theme.textTheme.titleSmall),
                     Text(
-                      ble.nodeId,
+                      service.deviceName,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      'Gateway ${service.gatewayAddress}'
+                      '${service.deviceId == null ? '' : ' · ${service.deviceId}'}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),
@@ -1982,8 +1791,8 @@ class _PairingCard extends StatelessWidget {
                     builder: (_) => const PairingScreen(),
                   ),
                 ),
-                icon: const Icon(Icons.bluetooth_searching, size: 18),
-                label: Text(paired ? 'Re-pair' : 'Pair a Muse'),
+                icon: const Icon(Icons.link, size: 18),
+                label: Text(paired ? 'Re-pair' : 'Pair with Hermes'),
               ),
               const SizedBox(width: 12),
               if (paired)
@@ -2023,275 +1832,3 @@ class _SettingCard extends StatelessWidget {
 }
 
 /// Test button for the LM Studio connection: hits /v1/models and reports.
-class _TestLmStudioButton extends StatefulWidget {
-  const _TestLmStudioButton({required this.settings});
-
-  final CompanionSettings settings;
-
-  @override
-  State<_TestLmStudioButton> createState() => _TestLmStudioButtonState();
-}
-
-class _TestLmStudioButtonState extends State<_TestLmStudioButton> {
-  String? _result;
-  bool _testing = false;
-
-  Future<void> _test() async {
-    setState(() {
-      _testing = true;
-      _result = null;
-    });
-    final service = LocalAiService(
-      baseUrl: widget.settings.lmStudioUrl,
-      model: widget.settings.lmStudioAgentModel,
-      phone: const PhoneBridge(),
-      usbStorageEnabled: widget.settings.usbStorageEnabled,
-      usbSerialEnabled: widget.settings.usbSerialEnabled,
-      speakAllowed: widget.settings.speakReplies,
-    );
-    final error = await service.testConnection();
-    if (!mounted) return;
-    setState(() {
-      _testing = false;
-      _result = error.isEmpty ? 'Connected.' : error;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        ElevatedButton(
-          onPressed: _testing ? null : _test,
-          child: _testing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Test connection'),
-        ),
-        if (_result != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            _result!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: _result == 'Connected.'
-                  ? Colors.green
-                  : Theme.of(context).colorScheme.error,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-
-/// Dropdown selector for the LM Studio model, auto-fetched from the server.
-///
-/// - Fetches GET {serverUrl}/v1/models when the settings screen opens and
-///   whenever [serverUrl] changes (debounced).
-/// - "Auto (app picks the best model)" (value '') lets the app resolve the
-///   model deterministically at task time: an agent task prefers a clef
-///   decision model, a chat task prefers a conversational model, else the
-///   first loaded model. No configuration needed.
-/// - Manual refresh button is a backup; auto-fetch is the primary path.
-/// - On fetch failure the last known list is shown with a stale badge;
-///   with no cached list it falls back to a free-text field.
-/// - A previously saved id missing from the fresh list is kept as a
-///   "(custom)" entry rather than silently dropped.
-class _ModelSelector extends StatefulWidget {
-  const _ModelSelector({
-    required this.serverUrl,
-    required this.selectedModel,
-    required this.onChanged,
-    this.label = 'Model',
-  });
-
-  final String serverUrl;
-  final String selectedModel;
-  final ValueChanged<String> onChanged;
-  final String label;
-
-  @override
-  State<_ModelSelector> createState() => _ModelSelectorState();
-}
-
-class _ModelSelectorState extends State<_ModelSelector> {
-  List<String> _models = const [];
-  bool _loading = true;
-  bool _stale = false;
-  bool _textMode = false;
-  int _generation = 0;
-  Timer? _urlDebounce;
-  late TextEditingController _textController;
-
-  @override
-  void initState() {
-    super.initState();
-    _textController = TextEditingController(text: widget.selectedModel);
-    _loadCached().then((_) {
-      if (mounted) _fetch();
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _ModelSelector oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.serverUrl != widget.serverUrl) {
-      // Debounce: the URL field commits on every keystroke.
-      _urlDebounce?.cancel();
-      _urlDebounce = Timer(const Duration(seconds: 1), () {
-        if (mounted) _fetch();
-      });
-    }
-    if (oldWidget.selectedModel != widget.selectedModel &&
-        _textController.text != widget.selectedModel) {
-      _textController.text = widget.selectedModel;
-    }
-  }
-
-  @override
-  void dispose() {
-    _urlDebounce?.cancel();
-    _textController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadCached() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(lmStudioModelListCacheKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final ids = decoded.whereType<String>().toList();
-      if (ids.isEmpty || !mounted) return;
-      setState(() => _models = ids);
-    } catch (_) {
-      // Cache is best-effort; a corrupt entry just means a fresh fetch.
-    }
-  }
-
-  Future<void> _fetch() async {
-    final gen = ++_generation;
-    setState(() {
-      _loading = true;
-      _stale = false;
-    });
-    final ids = await LocalAiService.fetchModelIds(widget.serverUrl);
-    if (!mounted || gen != _generation) return;
-    if (ids.isNotEmpty) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(lmStudioModelListCacheKey, jsonEncode(ids));
-      } catch (_) {
-        // Cache write failure is non-fatal.
-      }
-      setState(() {
-        _models = ids;
-        _loading = false;
-        _stale = false;
-        _textMode = false;
-      });
-    } else {
-      // Fetch failed: keep the last known list (stale) or fall back to text.
-      setState(() {
-        _loading = false;
-        if (_models.isEmpty) {
-          _textMode = true;
-        } else {
-          _stale = true;
-        }
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_textMode) {
-      return TextFormField(
-        controller: _textController,
-        decoration: InputDecoration(
-          labelText: '${widget.label} (optional)',
-          hintText: 'Server unreachable — leave blank, the app auto-picks',
-          border: const OutlineInputBorder(),
-        ),
-        onChanged: (v) => widget.onChanged(v.trim()),
-      );
-    }
-
-    final saved = widget.selectedModel;
-    final items = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(
-        value: '',
-        child: Text('Auto (app picks the best model)'),
-      ),
-    ];
-    final known = <String>{''};
-    for (final id in _models) {
-      if (known.add(id)) {
-        items.add(DropdownMenuItem(value: id, child: Text(id)));
-      }
-    }
-    // Keep a previously saved id that isn't in the fresh list.
-    if (saved.isNotEmpty && !known.contains(saved)) {
-      items.add(DropdownMenuItem(
-        value: saved,
-        child: Text('$saved (custom)'),
-      ));
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: saved,
-                decoration: InputDecoration(
-                  labelText: widget.label,
-                  border: const OutlineInputBorder(),
-                ),
-                items: items,
-                onChanged: _loading
-                    ? null
-                    : (v) => widget.onChanged((v ?? '').trim()),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: IconButton(
-                tooltip: 'Refresh model list',
-                onPressed: _loading ? null : _fetch,
-                icon: _loading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh),
-              ),
-            ),
-          ],
-        ),
-        if (_stale)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Server unreachable — showing last known list (may be stale).',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: Colors.orange),
-            ),
-          ),
-      ],
-    );
-  }
-}

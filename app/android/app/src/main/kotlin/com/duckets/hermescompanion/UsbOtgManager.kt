@@ -20,7 +20,7 @@ import java.io.File
 
 /**
  * USB On-The-Go support: device discovery, permission, and mass-storage
- * file access for the Muse companion.
+ * file access for the Hermes companion.
  *
  * Flash drives plugged in over OTG are mounted by Android and show up as
  * removable [StorageVolume]s, so file access goes through plain
@@ -264,7 +264,7 @@ class UsbOtgManager(private val context: Context) {
         }
 
     companion object {
-        private const val TAG = "MuseUsbOtg"
+        private const val TAG = "HermesUsbOtg"
         const val ACTION_USB_PERMISSION =
             "com.duckets.hermescompanion.USB_PERMISSION"
         private const val MAX_READ_BYTES = 10 * 1024 * 1024

@@ -113,6 +113,37 @@ void main() {
     expect(history.assistantStreaming, isFalse);
   });
 
+  test('snapshot replaces land the final answer, even when shorter', () {
+    final history = ChatHistory();
+    addTearDown(history.close);
+    final spoken = <String>[];
+    history.onAssistantDone = spoken.add;
+    history.applyServerEvent('delta.message_start', {'message_id': 'm1'});
+    // Gateway drafts are cumulative snapshots carrying working
+    // narration; each replace supersedes the last, never appends.
+    history.applyServerEvent('delta.text_replace', {
+      'message_id': 'm1',
+      'text': 'Searching tools…',
+    });
+    history.applyServerEvent('delta.text_replace', {
+      'message_id': 'm1',
+      'text': 'Searching tools… gadget_action…',
+    });
+    expect(history.messages.single.text, 'Searching tools… gadget_action…');
+    // The final reply is shorter than the narration it supersedes and
+    // must still win (live stage-5 regression: it used to be dropped).
+    history.applyServerEvent('delta.text_replace', {
+      'message_id': 'm1',
+      'text': 'Battery is at 100 percent.',
+    });
+    history.applyServerEvent('delta.message_done', {'message_id': 'm1'});
+    expect(history.messages, hasLength(1));
+    expect(history.messages.single.text, 'Battery is at 100 percent.');
+    expect(history.messages.single.status, ChatStatus.sent);
+    expect(spoken, ['Battery is at 100 percent.']);
+    expect(history.assistantStreaming, isFalse);
+  });
+
   test('a text delta is streaming and the done copy is not', () {
     final history = ChatHistory();
     addTearDown(history.close);

@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Diagnostics screen: connection and device state plus the BLE setup log.
+// Diagnostics screen: connection and device state plus the link log.
 //
 // Everything here is read-only and local. The log tail comes from the
-// peripheral manager's in-memory ring, so entries from before the screen
-// opened are still visible, and new lines stream in while it is open.
+// service's in-memory ring, so entries from before the screen opened are
+// still visible, and new lines stream in while it is open.
 // The copy button assembles a state dump for bug reports — it never
 // includes credentials, which stay in secure storage.
 
@@ -26,7 +26,6 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../app/ble_peripheral.dart';
 import '../src/gadget/service.dart';
 import 'hermes_theme.dart';
 import 'scope.dart';
@@ -40,8 +39,7 @@ class DiagnosticsScreen extends StatefulWidget {
 
 class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   StreamSubscription<ConnectionState>? _connectionSub;
-  StreamSubscription<BlePeripheralState>? _bleSub;
-  StreamSubscription<String>? _logSub;
+  StreamSubscription<void>? _logSub;
   final List<String> _logs = <String>[];
   String _appVersion = '';
   bool _copied = false;
@@ -50,25 +48,20 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _connectionSub?.cancel();
-    _bleSub?.cancel();
     _logSub?.cancel();
     final scope = AppScope.of(context);
     _logs
       ..clear()
-      ..addAll(scope.ble.recentLogs);
+      ..addAll(scope.service.linkLog);
     _connectionSub = scope.service.onStateChanged.listen((_) {
       if (mounted) setState(() {});
     });
-    _bleSub = scope.ble.onStateChanged.listen((_) {
-      if (mounted) setState(() {});
-    });
-    _logSub = scope.ble.logLines.listen((line) {
+    _logSub = scope.service.onLink.listen((_) {
       if (!mounted) return;
       setState(() {
-        _logs.add(line);
-        while (_logs.length > BlePeripheralManager.maxRecentLogs) {
-          _logs.removeAt(0);
-        }
+        _logs
+          ..clear()
+          ..addAll(scope.service.linkLog);
       });
     });
     _loadVersion();
@@ -88,7 +81,6 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   @override
   void dispose() {
     _connectionSub?.cancel();
-    _bleSub?.cancel();
     _logSub?.cancel();
     super.dispose();
   }
@@ -97,7 +89,6 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     final scope = AppScope.of(context);
     final dump = _stateDump(
       scope.service,
-      scope.ble,
       _appVersion.isEmpty ? 'unknown' : _appVersion,
       _logs,
     );
@@ -140,26 +131,19 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
           _Card(
             title: 'Device',
             rows: {
-              'BLE name': scope.ble.deviceName,
-              'Node ID': scope.ble.nodeId,
-              'Identity': scope.ble.mac,
+              'Device name': scope.service.deviceName,
+              'Device ID': scope.service.deviceId ?? '—',
+              'Gateway': scope.service.gatewayAddress,
+              'Hermes state': scope.service.hermesState.name,
               'App': _appVersion.isEmpty ? '…' : _appVersion,
             },
           ),
           const SizedBox(height: 16),
           _Card(
-            title: 'BLE setup',
-            rows: {
-              'State': scope.ble.state.name,
-              if (scope.ble.detail.isNotEmpty) 'Detail': scope.ble.detail,
-            },
-          ),
-          const SizedBox(height: 16),
-          _Card(
-            title: 'Setup log',
+            title: 'Link log',
             child: _logs.isEmpty
                 ? Text(
-                    'No setup activity yet.',
+                    'No link activity yet.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.outline,
                     ),
@@ -195,12 +179,11 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
 
 String _stateDump(
   GadgetService service,
-  BlePeripheralManager ble,
   String appVersion,
   List<String> logs,
 ) {
   final buf = StringBuffer()
-    ..writeln('Muse Companion diagnostics')
+    ..writeln('Hermes Companion diagnostics')
     ..writeln('app: $appVersion')
     ..writeln(
       'link: ${service.connectionState.name}'
@@ -208,13 +191,9 @@ String _stateDump(
     )
     ..writeln('agent: ${service.agentName ?? '-'}')
     ..writeln('registered: ${service.isRegistered}')
-    ..writeln('ble_name: ${ble.deviceName}')
-    ..writeln('node_id: ${ble.nodeId}')
-    ..writeln(
-      'ble_setup: ${ble.state.name}'
-      '${ble.detail.isEmpty ? '' : ' (${ble.detail})'}',
-    )
-    ..writeln('--- setup log ---');
+    ..writeln('gateway: ${service.gatewayAddress}')
+    ..writeln('device: ${service.deviceName} (${service.deviceId ?? '-'})')
+    ..writeln('--- link log ---');
   for (final line in logs) {
     buf.writeln(line);
   }

@@ -81,7 +81,7 @@ class UsbSerialManager(private val context: Context) {
      * Open [portIndex] of the serial device at [deviceName] at [baudRate]
      * (8 data bits, 1 stop bit, no parity). Returns a session id, or an
      * error — notably when USB permission has not been granted yet, in
-     * which case Muse should call `usb.request_permission` first.
+     * which case Hermes should call `usb.request_permission` first.
      */
     fun open(deviceName: String, portIndex: Int, baudRate: Int): Map<String, Any?> {
         val um = usbManager ?: return mapOf("error" to "no USB manager")
@@ -377,7 +377,7 @@ class UsbSerialManager(private val context: Context) {
             .toString()
 
     companion object {
-        private const val TAG = "MuseUsbSerial"
+        private const val TAG = "HermesUsbSerial"
         private const val DEFAULT_BAUD = 115200
         private const val WRITE_TIMEOUT_MS = 2000
         private const val MAX_READ_TIMEOUT_MS = 30_000

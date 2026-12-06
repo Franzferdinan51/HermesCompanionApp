@@ -54,7 +54,7 @@ class ChatMessage {
   final ChatRole role;
   bool streaming;
 
-  /// Muse message id, so streamed deltas land on the same bubble.
+  /// Hermes message id, so streamed deltas land on the same bubble.
   String? serverId;
 
   /// Optional attachment sent with this message (voice note WAV or photo
@@ -97,20 +97,25 @@ class ChatHistory {
   /// Spoken when an assistant reply finishes.
   void Function(String text)? onAssistantDone;
 
+  /// Like [onAssistantDone], but for replies Hermes speaks itself
+  /// (the done event carried `has_audio`): the app updates captions and
+  /// status but must not run its own TTS for the text.
+  void Function(String text)? onAssistantSpoken;
+
   /// Live caption text while a reply is streaming or has just finished.
   void Function(String text)? onCaption;
 
   /// Activity code from `agent.status`, such as `thinking`.
   void Function(String code)? onActivity;
 
-  /// Transcript Muse attached to the latest voice note.
+  /// Transcript Hermes attached to the latest voice note.
   void Function(String text)? onHeard;
 
   /// Last finished assistant reply, for "say it again".
   String? get lastReply => _lastReply;
   String? _lastReply;
 
-  /// Short Muse activity label from `agent.status`, or empty.
+  /// Short Hermes activity label from `agent.status`, or empty.
   String get activity => _activity;
 
   /// True while an assistant bubble is still receiving text.
@@ -305,12 +310,15 @@ class ChatHistory {
     } else if (name == 'delta.text_append') {
       final text = _text(payload['text']);
       if (text != null && text.isNotEmpty) _appendAssistant(serverId, text);
+    } else if (name == 'delta.text_replace') {
+      final text = _text(payload['text']);
+      if (text != null) _replaceAssistant(serverId, text);
     } else if (name == 'delta.message_done' || name == 'message.assistant') {
       final full =
           _text(payload['display_text']) ??
           _text(payload['content']) ??
           _text(payload['text']);
-      _finishAssistant(serverId, full);
+      _finishAssistant(serverId, full, hasAudio: payload['has_audio'] == true);
     }
   }
 
@@ -340,7 +348,24 @@ class ChatHistory {
     if (message.text.trim().isNotEmpty) onCaption?.call(message.text);
   }
 
-  void _finishAssistant(String serverId, String? full) {
+  /// Set the streaming bubble's whole text. Snapshot stream frames
+  /// (Hermes `reply.delta` / `reply`) carry the reply text so far —
+  /// never a chunk to append — and the final snapshot is the answer,
+  /// even when it is shorter than the drafts before it.
+  void _replaceAssistant(String serverId, String text) {
+    final message = _byServer(serverId) ?? _createAssistant(serverId);
+    message.text = text;
+    message.streaming = true;
+    message.status = ChatStatus.sending;
+    _emit();
+    if (text.trim().isNotEmpty) onCaption?.call(text);
+  }
+
+  void _finishAssistant(
+    String serverId,
+    String? full, {
+    bool hasAudio = false,
+  }) {
     final message = _byServer(serverId) ?? _createAssistant(serverId);
     if (full != null && full.length >= message.text.length) {
       message.text = full;
@@ -356,10 +381,16 @@ class ChatHistory {
     }
     // Including an empty finish, so a turn that produced no text still
     // leaves the face. A repeat of the same message does not.
-    if (finishedNow) onAssistantDone?.call(message.text);
+    if (finishedNow) {
+      if (hasAudio && onAssistantSpoken != null) {
+        onAssistantSpoken?.call(message.text);
+      } else {
+        onAssistantDone?.call(message.text);
+      }
+    }
   }
 
-  /// Replace the latest "Voice note" bubble with what Muse heard.
+  /// Replace the latest "Voice note" bubble with what Hermes heard.
   ///
   /// Typed messages are left alone, so an echo of the user's own text
   /// does not add a second bubble.

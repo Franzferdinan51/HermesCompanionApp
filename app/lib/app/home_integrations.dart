@@ -50,7 +50,7 @@ class HomeIntegrationConfig {
     this.mqttPort = 1883,
     this.mqttUsername = '',
     this.mqttPassword = '',
-    this.mqttTopicPrefix = 'muse/',
+    this.mqttTopicPrefix = 'hermes/',
   });
 
   final bool homeEnabled;
@@ -223,7 +223,7 @@ class RealMqttPublisher implements MqttPublisher {
   }) async {
     final client = MqttServerClient.withPort(
       host,
-      'muse-companion-${DateTime.now().microsecondsSinceEpoch}',
+      'hermes-companion-${DateTime.now().microsecondsSinceEpoch}',
       port,
     );
     client.logging(on: false);

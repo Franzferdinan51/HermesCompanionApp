@@ -88,7 +88,7 @@ bool isAnimatedImage(Uint8List bytes) {
 /// Companion display preferences, matching `companion.set_display`.
 ///
 /// The full-color app has no use for the e-paper controls (frontlight
-/// brightness/warmth, refresh interval, orientation flip): the Muse and the
+/// brightness/warmth, refresh interval, orientation flip): the Hermes and the
 /// user instead choose a color theme and whether the companion screen keeps
 /// the display awake.
 class CompanionSettings {
@@ -109,13 +109,6 @@ class CompanionSettings {
     this.wakeWordEnabled = false,
     this.wakeWordModel = 'hey_jarvis',
     this.wakeWordSensitivity = 0.5,
-    this.lmStudioEnabled = false,
-    this.lmStudioUrl = 'http://100.68.208.113:1234',
-    this.lmStudioModel = '',
-    this.lmStudioChatModel = '',
-    this.lmStudioAgentModel = '',
-    this.systemOneEnabled = false,
-    this.systemOneUrl = 'http://100.68.208.113:8765',
     this.voiceProvider = 'android',
     this.openRouterModel = 'fish-audio/s2.1-pro-free:free',
     this.openRouterVoice = '',
@@ -126,7 +119,7 @@ class CompanionSettings {
     this.mqttHost = '',
     this.mqttPort = 1883,
     this.mqttUsername = '',
-    this.mqttTopicPrefix = 'muse/',
+    this.mqttTopicPrefix = 'hermes/',
   });
 
   /// One of `light`, `dark` or `system`.
@@ -136,48 +129,48 @@ class CompanionSettings {
   /// Speak assistant chat replies on the phone speaker.
   final bool speakReplies;
 
-  /// Let Muse place calls with `phone.call`. Off until the user opts in.
+  /// Let Hermes place calls with `phone.call`. Off until the user opts in.
   final bool allowCalls;
 
-  /// Let Muse send texts directly with `phone.sms`. Off until the user opts in.
+  /// Let Hermes send texts directly with `phone.sms`. Off until the user opts in.
   final bool allowSendSms;
 
   /// Media volume used when a reply is spoken, 0–100.
   ///
   /// The Home Assistant Voice gadget keeps a speaker dial. This is that
-  /// dial for the phone speaker. Muse cannot change it.
+  /// dial for the phone speaker. Hermes cannot change it.
   final int speechVolume;
 
   /// Installed speech-engine voice name. Empty means the clearest voice
-  /// for this phone's language. Muse cannot change it.
+  /// for this phone's language. Hermes cannot change it.
   final String speechVoice;
 
   /// `back` or `front`. Used by the camera button and by vision.capture
-  /// when Muse does not name a camera. Muse cannot change the saved choice.
+  /// when Hermes does not name a camera. Hermes cannot change the saved choice.
   final String cameraFacing;
 
   /// Automatically capture and post photos on a schedule. When enabled,
   /// the app takes a photo with the selected camera every
-  /// [autoCaptureIntervalMinutes] and posts it to the Muse chat.
+  /// [autoCaptureIntervalMinutes] and posts it to the Hermes chat.
   final bool autoCaptureEnabled;
 
   /// Minutes between automatic captures. 15, 30, 60, 120, or 240.
   final int autoCaptureIntervalMinutes;
 
-  /// Share ADB/wireless-ADB connection info with Muse via chat so remote
+  /// Share ADB/wireless-ADB connection info with Hermes via chat so remote
   /// troubleshooting is possible. Includes pairing status and port.
   final bool adbInfoSharingEnabled;
 
-  /// Let Muse use USB mass-storage commands (usb.list_devices,
+  /// Let Hermes use USB mass-storage commands (usb.list_devices,
   /// usb.list_volumes, usb.list_files, usb.read_file). On until the user
   /// opts out.
   final bool usbStorageEnabled;
 
-  /// Let Muse use USB serial commands (all usb.serial_*). On until the
+  /// Let Hermes use USB serial commands (all usb.serial_*). On until the
   /// user opts out.
   final bool usbSerialEnabled;
 
-  /// Listen for the wake word ("Hey Jarvis" stand-in until a "Hey Muse"
+  /// Listen for the wake word ("Hey Jarvis" stand-in until a "Hey Hermes"
   /// model is trained) on the companion screen. Off by default; costs
   /// extra battery when on.
   final bool wakeWordEnabled;
@@ -188,32 +181,6 @@ class CompanionSettings {
   /// openWakeWord detection sensitivity, 0.0-1.0. Higher catches more but
   /// false-positives more.
   final double wakeWordSensitivity;
-
-  /// Let a local AI model (via LM Studio) control the phone. Off until the
-  /// user opts in.
-  final bool lmStudioEnabled;
-
-  /// Base URL of the LM Studio server, e.g. http://100.68.208.113:1234.
-  final String lmStudioUrl;
-
-  /// Model id to request, or '' to use the server default. Never
-  /// hard-code a model id here; the user picks it in Settings.
-  final String lmStudioModel;
-
-  /// Model id for general chat via LM Studio, or '' for server default.
-  /// Never hard-code a model id here; the user picks it in Settings.
-  final String lmStudioChatModel;
-
-  /// Model id for the local-AI agent loop (tool calling), or '' for
-  /// server default. Never hard-code a model id here.
-  final String lmStudioAgentModel;
-
-  /// Ask SystemOne to narrow the phone tool list per task before sending
-  /// it to the local model. Opt-in; off by default.
-  final bool systemOneEnabled;
-
-  /// Base URL of the SystemOne router, e.g. http://100.68.208.113:8765.
-  final String systemOneUrl;
 
   /// Voice provider: 'android' (native on-device TTS, the default) or
   /// 'openrouter' (OpenRouter cloud TTS). Opt-in only; the Android path
@@ -232,7 +199,7 @@ class CompanionSettings {
   /// Base URL of the local Mac TTS server (Drama 3 / Qwen3-TTS).
   final String localTtsBase;
 
-  /// Let Muse read and drive the smart home through Home Assistant.
+  /// Let Hermes read and drive the smart home through Home Assistant.
   /// Off until the user opts in and enters a base URL + token.
   final bool homeAssistantEnabled;
 
@@ -240,7 +207,7 @@ class CompanionSettings {
   /// The long-lived token lives in secure storage, never here.
   final String homeAssistantBaseUrl;
 
-  /// Let Muse publish to an MQTT broker. Off until the user opts in.
+  /// Let Hermes publish to an MQTT broker. Off until the user opts in.
   final bool mqttEnabled;
 
   /// MQTT broker host, e.g. 192.168.1.10. The password lives in
@@ -253,8 +220,8 @@ class CompanionSettings {
   /// MQTT username, or '' for anonymous.
   final String mqttUsername;
 
-  /// All agent publishes stay under this prefix (default `muse/`).
-  /// Muse cannot publish outside it.
+  /// All agent publishes stay under this prefix (default `hermes/`).
+  /// Hermes cannot publish outside it.
   final String mqttTopicPrefix;
 
   CompanionSettings copyWith({
@@ -274,13 +241,6 @@ class CompanionSettings {
     bool? wakeWordEnabled,
     String? wakeWordModel,
     double? wakeWordSensitivity,
-    bool? lmStudioEnabled,
-    String? lmStudioUrl,
-    String? lmStudioModel,
-    String? lmStudioChatModel,
-    String? lmStudioAgentModel,
-    bool? systemOneEnabled,
-    String? systemOneUrl,
     String? voiceProvider,
     String? openRouterModel,
     String? openRouterVoice,
@@ -313,13 +273,6 @@ class CompanionSettings {
       wakeWordModel: wakeWordModel ?? this.wakeWordModel,
       wakeWordSensitivity:
           wakeWordSensitivity ?? this.wakeWordSensitivity,
-      lmStudioEnabled: lmStudioEnabled ?? this.lmStudioEnabled,
-      lmStudioUrl: lmStudioUrl ?? this.lmStudioUrl,
-      lmStudioModel: lmStudioModel ?? this.lmStudioModel,
-      lmStudioChatModel: lmStudioChatModel ?? this.lmStudioChatModel,
-      lmStudioAgentModel: lmStudioAgentModel ?? this.lmStudioAgentModel,
-      systemOneEnabled: systemOneEnabled ?? this.systemOneEnabled,
-      systemOneUrl: systemOneUrl ?? this.systemOneUrl,
       voiceProvider: voiceProvider ?? this.voiceProvider,
       openRouterModel: openRouterModel ?? this.openRouterModel,
       openRouterVoice: openRouterVoice ?? this.openRouterVoice,
@@ -383,19 +336,6 @@ class CompanionSettings {
           ? map['wake_word_model']! as String
           : 'hey_jarvis',
       wakeWordSensitivity: _wakeSensitivity(map['wake_word_sensitivity']),
-      lmStudioEnabled: map['lm_studio_enabled'] == true,
-      lmStudioUrl: _lmStudioUrl(map['lm_studio_url']),
-      lmStudioModel: _lmStudioModel(map['lm_studio_model']),
-      lmStudioChatModel: _migratedModel(
-        map['lm_studio_chat_model'],
-        map['lm_studio_model'],
-      ),
-      lmStudioAgentModel: _migratedModel(
-        map['lm_studio_agent_model'],
-        map['lm_studio_model'],
-      ),
-      systemOneEnabled: map['system_one_enabled'] == true,
-      systemOneUrl: _systemOneUrl(map['system_one_url']),
       voiceProvider: _voiceProvider(map['voice_provider']),
       openRouterModel: _openRouterModel(map['openrouter_model']),
       openRouterVoice: _openRouterVoice(map['openrouter_voice']),
@@ -444,14 +384,14 @@ class CompanionSettings {
   }
 
   /// Topic prefix the agent may publish under. Normalized to end with
-  /// exactly one `/`; falls back to `muse/` when empty or invalid.
+  /// exactly one `/`; falls back to `hermes/` when empty or invalid.
   static String _mqttPrefix(Object? value) {
-    if (value is! String) return 'muse/';
+    if (value is! String) return 'hermes/';
     final prefix = value.trim();
-    if (prefix.isEmpty || prefix.length > 120) return 'muse/';
-    if (!RegExp(r'^[A-Za-z0-9/_-]+$').hasMatch(prefix)) return 'muse/';
+    if (prefix.isEmpty || prefix.length > 120) return 'hermes/';
+    if (!RegExp(r'^[A-Za-z0-9/_-]+$').hasMatch(prefix)) return 'hermes/';
     final clean = prefix.replaceAll(RegExp(r'/+$'), '');
-    if (clean.isEmpty) return 'muse/';
+    if (clean.isEmpty) return 'hermes/';
     return '$clean/';
   }
 
@@ -489,48 +429,6 @@ class CompanionSettings {
     if (number < 0) return 0;
     if (number > 100) return 100;
     return number;
-  }
-
-  /// LM Studio URL: must be http(s). Falls back to the Mac mini default.
-  static String _lmStudioUrl(Object? value) {
-    if (value is String) {
-      final url = value.trim();
-      if ((url.startsWith('http://') || url.startsWith('https://')) &&
-          url.length <= 256) {
-        return url;
-      }
-    }
-    return 'http://100.68.208.113:1234';
-  }
-
-  /// Model id: free text, empty means server default. Capped in length so
-  /// a bad stored value cannot blow up requests.
-  static String _lmStudioModel(Object? value) {
-    if (value is! String) return '';
-    final name = value.trim();
-    if (name.length > 160) return '';
-    return name;
-  }
-
-  /// New split keys (`lm_studio_chat_model`, `lm_studio_agent_model`) fall
-  /// back to the legacy `lm_studio_model` value on first run after upgrade,
-  /// so an existing config keeps working without user action.
-  static String _migratedModel(Object? value, Object? legacy) {
-    final current = _lmStudioModel(value);
-    if (current.isNotEmpty) return current;
-    return _lmStudioModel(legacy);
-  }
-
-  /// SystemOne URL: must be http(s). Falls back to the Mac mini default.
-  static String _systemOneUrl(Object? value) {
-    if (value is String) {
-      final url = value.trim();
-      if ((url.startsWith('http://') || url.startsWith('https://')) &&
-          url.length <= 256) {
-        return url;
-      }
-    }
-    return 'http://100.68.208.113:8765';
   }
 
   /// Voice provider: 'openrouter' only when explicitly stored; anything
@@ -680,7 +578,7 @@ class PresentationState {
     notify();
   }
 
-  /// Apply the agent (Muse) display name.
+  /// Apply the agent (Hermes) display name.
   void applyName(String? name) {
     if (_name == name) return;
     _name = name;

@@ -5,11 +5,11 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 /**
- * Remembers the notifications currently posted on the phone so Muse can
+ * Remembers the notifications currently posted on the phone so Hermes can
  * read them with `phone.notifications`. The user turns this on in system
  * settings; until then [recent] is empty.
  */
-class MuseNotificationListener : NotificationListenerService() {
+class HermesNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         refresh()
@@ -46,7 +46,7 @@ class MuseNotificationListener : NotificationListenerService() {
         private var latest: List<Map<String, Any?>> = emptyList()
 
         @Volatile
-        var instance: MuseNotificationListener? = null
+        var instance: HermesNotificationListener? = null
 
         fun recent(): List<Map<String, Any?>> = synchronized(lock) { latest.toList() }
 

@@ -12,14 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Chat turns on a Muse gadget session.
+// Chat turns, in the shape the app UI consumes.
 //
-// POST /chat/stream only acknowledges the user message. The assistant's
-// reply arrives as NDJSON on the long-lived POST /chat/subscribe stream
-// (the same shape the ESP32 firmware reads: delta.message_start,
-// delta.text_append, delta.message_done, message.assistant). Voice notes
-// and camera frames ride along as `items` on /chat/stream, matching
-// muse_chat_priv.h.
+// The Hermes gadget client (src/gadget/hermes) translates gateway frames
+// — turn.start, reply deltas, turn.end, voice transcripts, status — into
+// these events, so chat history, captions and the spoken-reply wiring
+// stay transport-free. Voice notes and camera frames ride along as
+// attachments on the outgoing turn.
 
 import 'dart:convert';
 import 'dart:typed_data';

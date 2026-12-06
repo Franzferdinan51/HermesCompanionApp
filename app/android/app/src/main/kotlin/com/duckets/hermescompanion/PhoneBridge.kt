@@ -74,12 +74,12 @@ import kotlin.math.min
 
 /**
  * The phone side of the companion commands: camera, microphone, speech,
- * and the everyday controls a Muse can ask a phone to do.
+ * and the everyday controls a Hermes can ask a phone to do.
  */
 class PhoneBridge(private val activity: MainActivity) {
     private val context: Context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val ioThread = HandlerThread("muse-phone").apply { start() }
+    private val ioThread = HandlerThread("hermes-phone").apply { start() }
     private val io = Handler(ioThread.looper)
     private var tts: TextToSpeech? = null
     private var recorder: AudioRecord? = null
@@ -128,6 +128,7 @@ class PhoneBridge(private val activity: MainActivity) {
             try {
                 when (call.method) {
                     "captureJpeg" -> captureJpeg(result, call.argument<String>("facing") ?: "back")
+                    "captureRgb565" -> captureRgb565(result, call.argument<String>("facing") ?: "back")
                     "adbInfo" -> adbInfo(result)
                     "startRecording" -> {
                         startRecording()
@@ -242,7 +243,7 @@ class PhoneBridge(private val activity: MainActivity) {
         try {
             if (!awaitVisible()) {
                 throw IllegalStateException(
-                    "open Muse Companion so the camera can take a photo"
+                    "open Hermes Companion so the camera can take a photo"
                 )
             }
             val manager = context.getSystemService(CameraManager::class.java)
@@ -300,6 +301,67 @@ class PhoneBridge(private val activity: MainActivity) {
         } catch (e: Exception) {
             finish(e.message ?: "camera failed", null)
         }
+    }
+
+    /**
+     * One photo as raw little-endian RGB565 for the gadget
+     * `camera.capture` action (the gateway caps it at 640x512 and saves
+     * it as a PNG). Reuses the JPEG capture, then converts natively.
+     */
+    private fun captureRgb565(result: MethodChannel.Result, facing: String) {
+        val wrapped = object : MethodChannel.Result {
+            override fun success(payload: Any?) {
+                val bytes = payload as? ByteArray
+                if (bytes == null || bytes.isEmpty()) {
+                    result.error("phone", "the camera returned nothing", null)
+                    return
+                }
+                try {
+                    result.success(jpegToRgb565(bytes))
+                } catch (e: Exception) {
+                    result.error("phone", e.message ?: "rgb565 conversion failed", null)
+                }
+            }
+
+            override fun error(code: String, message: String?, details: Any?) {
+                result.error(code, message, details)
+            }
+
+            override fun notImplemented() {
+                result.notImplemented()
+            }
+        }
+        captureJpeg(wrapped, facing)
+    }
+
+    private fun jpegToRgb565(bytes: ByteArray): Map<String, Any?> {
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("camera image could not be decoded")
+        val oriented = rotateByExif(bytes, decoded)
+        val scale = minOf(640f / oriented.width, 512f / oriented.height, 1f)
+        val w = (oriented.width * scale).toInt().coerceAtLeast(1)
+        val h = (oriented.height * scale).toInt().coerceAtLeast(1)
+        val scaled = if (w != oriented.width || h != oriented.height) {
+            Bitmap.createScaledBitmap(oriented, w, h, true)
+        } else {
+            oriented
+        }
+        val pixels = IntArray(w * h)
+        scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+        val out = ByteArray(w * h * 2)
+        for (i in pixels.indices) {
+            val px = pixels[i]
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            val v = ((r and 0xF8) shl 8) or ((g and 0xFC) shl 3) or (b shr 3)
+            out[i * 2] = (v and 0xFF).toByte()
+            out[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+        }
+        if (scaled !== oriented) scaled.recycle()
+        if (oriented !== decoded) oriented.recycle()
+        decoded.recycle()
+        return mapOf("width" to w, "height" to h, "data" to out)
     }
 
     private fun openStillSession(
@@ -1052,8 +1114,8 @@ class PhoneBridge(private val activity: MainActivity) {
             "phone.sms" -> sms(params.string("number"), params.string("text"), params["send"] == true)
             "phone.messages" -> mapOf("messages" to inbox())
             "phone.notifications" -> mapOf(
-                "enabled" to MuseNotificationListener.enabled(),
-                "notifications" to MuseNotificationListener.recent(),
+                "enabled" to HermesNotificationListener.enabled(),
+                "notifications" to HermesNotificationListener.recent(),
             )
             "phone.contacts" -> mapOf("contacts" to contacts(params.string("query")))
             "phone.events" -> mapOf("events" to events())
@@ -1146,7 +1208,7 @@ class PhoneBridge(private val activity: MainActivity) {
             ?: throw IllegalStateException("no clipboard")
         return when (action) {
             "set" -> {
-                clipboard.setPrimaryClip(ClipData.newPlainText("muse", text))
+                clipboard.setPrimaryClip(ClipData.newPlainText("hermes", text))
                 mapOf("status" to "set", "characters" to text.length)
             }
             else -> {
@@ -1195,7 +1257,7 @@ class PhoneBridge(private val activity: MainActivity) {
         if (!Settings.System.canWrite(context)) {
             startSettings(writeSettingsIntent())
             throw IllegalStateException(
-                "allow Muse Companion to modify system settings, then set brightness again"
+                "allow Hermes Companion to modify system settings, then set brightness again"
             )
         }
         val resolver = context.contentResolver
@@ -1224,10 +1286,10 @@ class PhoneBridge(private val activity: MainActivity) {
     private fun notify(title: String, text: String): Map<String, Any?> {
         val manager = context.getSystemService(NotificationManager::class.java)
             ?: throw IllegalStateException("no notifications")
-        val channelId = "muse_companion_alerts"
+        val channelId = "hermes_companion_alerts"
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "Muse", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(channelId, "Hermes", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val launch = PendingIntent.getActivity(
@@ -1237,7 +1299,7 @@ class PhoneBridge(private val activity: MainActivity) {
         )
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title.ifBlank { "Muse" })
+            .setContentTitle(title.ifBlank { "Hermes" })
             .setContentText(text)
             .setContentIntent(launch)
             .setAutoCancel(true)
@@ -1250,7 +1312,7 @@ class PhoneBridge(private val activity: MainActivity) {
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
             putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
-            putExtra(AlarmClock.EXTRA_MESSAGE, message.ifBlank { "Muse" })
+            putExtra(AlarmClock.EXTRA_MESSAGE, message.ifBlank { "Hermes" })
             putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -1406,7 +1468,7 @@ class PhoneBridge(private val activity: MainActivity) {
             } catch (_: SecurityException) {
                 startSettings(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 throw IllegalStateException(
-                    "allow Muse Companion to change Do Not Disturb, then set the ringer again"
+                    "allow Hermes Companion to change Do Not Disturb, then set the ringer again"
                 )
             }
         }
@@ -1441,7 +1503,7 @@ class PhoneBridge(private val activity: MainActivity) {
         if (Build.VERSION.SDK_INT >= 23 && !manager.isNotificationPolicyAccessGranted) {
             startSettings(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             throw IllegalStateException(
-                "allow Muse Companion to change Do Not Disturb, then try again"
+                "allow Hermes Companion to change Do Not Disturb, then try again"
             )
         }
         if (action == "set") {
@@ -1467,7 +1529,7 @@ class PhoneBridge(private val activity: MainActivity) {
         if (!Settings.System.canWrite(context)) {
             startSettings(writeSettingsIntent())
             throw IllegalStateException(
-                "allow Muse Companion to modify system settings, then set rotation again"
+                "allow Hermes Companion to modify system settings, then set rotation again"
             )
         }
         val resolver = context.contentResolver
@@ -1559,7 +1621,7 @@ class PhoneBridge(private val activity: MainActivity) {
         require(seconds in 1..86_400) { "seconds must be 1 to 86400" }
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
             putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            putExtra(AlarmClock.EXTRA_MESSAGE, message.ifBlank { "Muse" })
+            putExtra(AlarmClock.EXTRA_MESSAGE, message.ifBlank { "Hermes" })
             putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -1596,7 +1658,7 @@ class PhoneBridge(private val activity: MainActivity) {
             "screen_width" to ScreenControl.displaySize(context).first,
             "screen_height" to ScreenControl.displaySize(context).second,
             "screen_control" to (
-                MuseAccessibilityService.instance != null || ScreenControl.enabled(context)
+                HermesAccessibilityService.instance != null || ScreenControl.enabled(context)
                 ),
             "ringer" to ringer("get", ""),
             "wifi" to wifiStatus(),
@@ -1614,7 +1676,7 @@ class PhoneBridge(private val activity: MainActivity) {
         if (action == "wake") {
             val lock = power?.newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "muse:screen",
+                "hermes:screen",
             )
             lock?.acquire(3_000)
             context.startActivity(
@@ -1811,9 +1873,9 @@ class PhoneBridge(private val activity: MainActivity) {
             "contacts" to granted(Manifest.permission.READ_CONTACTS),
             "calendar" to granted(Manifest.permission.READ_CALENDAR),
             "notifications" to granted(Manifest.permission.POST_NOTIFICATIONS),
-            "notification_listener" to MuseNotificationListener.enabled(),
+            "notification_listener" to HermesNotificationListener.enabled(),
             "screen_control" to (
-                MuseAccessibilityService.instance != null || ScreenControl.enabled(context)
+                HermesAccessibilityService.instance != null || ScreenControl.enabled(context)
                 ),
             "flashlight" to context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH),
             "usb_host" to (usbOtg.hasUsbHost() && (usbStorageEnabled || usbSerialEnabled)),
@@ -1858,8 +1920,8 @@ class PhoneBridge(private val activity: MainActivity) {
     }
 
     companion object {
-        const val CHANNEL = "dev.musecompanion/phone"
+        const val CHANNEL = "dev.hermescompanion/phone"
         private const val GOOGLE_TTS = "com.google.android.tts"
-        private const val UTTERANCE = "muse-reply"
+        private const val UTTERANCE = "hermes-reply"
     }
 }

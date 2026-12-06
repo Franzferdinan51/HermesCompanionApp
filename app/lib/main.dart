@@ -22,6 +22,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hermes_companion/app/approval_notifications.dart';
 import 'package:hermes_companion/app/approval_service.dart';
@@ -29,7 +30,6 @@ import 'package:hermes_companion/app/agent_status.dart';
 import 'package:hermes_companion/app/event_bus.dart';
 import 'package:hermes_companion/app/activity_log.dart';
 import 'package:hermes_companion/app/avatar_motion.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/captions.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/choice_cards.dart';
@@ -78,9 +78,6 @@ Future<void> main() async {
   ApprovalService.instance.notificationSink = ApprovalNotifications.instance;
   unawaited(ApprovalNotifications.instance.attach());
   ApprovalService.instance.allowanceStore = settings.approvalAllowances();
-  final identity = await PersistentIdentity.loadOrCreate(
-    const FlutterSecureStorage(),
-  );
   final presentation = PresentationState(settings: settings.loadSettings());
   final savedStatus = settings.loadStatus();
   if (savedStatus.isNotEmpty) {
@@ -89,11 +86,6 @@ Future<void> main() async {
   final cachedCharacter = await AppCompanionDisplay.loadCachedCharacter();
   if (cachedCharacter != null) {
     presentation.applyCharacter(cachedCharacter);
-    // The portrait is already on the phone, so the setup message has done
-    // its job. Remember that before the link comes up.
-    if (!settings.loadIntroSent()) {
-      await settings.saveIntroSent(true);
-    }
   } else {
     // Fresh install: load the Hermes avatar as the default character.
     // The user's personal avatar is fetched on pairing via the avatar URL
@@ -101,9 +93,9 @@ Future<void> main() async {
     try {
       final data = await rootBundle.load('assets/avatar/hermes.png');
       presentation.applyCharacter(data.buffer.asUint8List());
-      debugPrint('[muse] loaded Hermes avatar as default character');
+      debugPrint('[hermes] loaded Hermes avatar as default character');
     } catch (e) {
-      debugPrint('[muse] could not load default character: $e');
+      debugPrint('[hermes] could not load default character: $e');
     }
   }
 
@@ -117,7 +109,7 @@ Future<void> main() async {
   // The stop button, avatar-tap barge-in, and hold-to-talk interruption all
   // key off `presentation.pose == AvatarPose.speaking`. Drive the pose from
   // the TTS engine's actual state (PhoneBridge.speaking) instead of only
-  // the Muse reply pipeline, so local-AI `speak_text`, the `phone.speak`
+  // the Hermes reply pipeline, so local-AI `speak_text`, the `phone.speak`
   // command, the voice preview, and say-it-again all show the stop button
   // and respond to barge-in. Only transitions into/out of the speaking
   // pose; never clobbers listening/thinking/etc.
@@ -179,17 +171,12 @@ Future<void> main() async {
     display: display,
     health: health,
     phone: phone,
-    postToMuse: poster.send,
+    postToHermes: poster.send,
     allowCalls: () => presentation.settings.allowCalls,
     allowSendSms: () => presentation.settings.allowSendSms,
     cameraFacing: () => presentation.settings.cameraFacing,
     usbStorageEnabled: () => presentation.settings.usbStorageEnabled,
     usbSerialEnabled: () => presentation.settings.usbSerialEnabled,
-    lmStudioEnabled: () => presentation.settings.lmStudioEnabled,
-    lmStudioUrl: () => presentation.settings.lmStudioUrl,
-    lmStudioAgentModel: () => presentation.settings.lmStudioAgentModel,
-    systemOneEnabled: () => presentation.settings.systemOneEnabled,
-    systemOneUrl: () => presentation.settings.systemOneUrl,
     speakReplies: () => presentation.settings.speakReplies,
     homeConfig: () async {
       const secrets = HomeSecretsStore();
@@ -209,27 +196,20 @@ Future<void> main() async {
   );
 
   final screen = _screenSize();
-  final pairingStore = SecurePairingStore();
-  final sdkTokens = SecureSdkTokenStore();
-  final savedSdkToken = await sdkTokens.load();
   final service = GadgetService(
-    identity: identity.identity,
     commands: companionCommandSpecs(
       screenWidth: screen.width,
       screenHeight: screen.height,
     ),
     runCommand: executor.run,
-    pairingStore: pairingStore,
     version: _appVersion,
-    sdkToken: savedSdkToken?.isEmpty == true ? null : savedSdkToken,
-    displayName: 'Muse Companion',
-    logger: (message) => debugPrint('[muse] $message'),
-    introSent: settings.loadIntroSent(),
-    persistIntro: settings.saveIntroSent,
-    onCharacterUrl: (url) async {
-      final result = await executor.run('display.draw_url', {'url': url}, null);
-      return result['ok'] == true;
-    },
+    deviceName: 'Hermes Companion',
+    host: settings.loadGatewayHost() ?? '100.68.208.113',
+    port: settings.loadGatewayPort() ?? 8765,
+    credentialStore: SecureHermesCredentialStore(
+      const FlutterSecureStorage(),
+    ),
+    logger: (message) => debugPrint('[hermes] $message'),
   );
   poster.bind(service);
   final chat = ChatHistory();
@@ -240,13 +220,84 @@ Future<void> main() async {
   // button-less choice cards (previously the stream had no subscriber).
   service.onDisplayCard.listen((card) {
     try {
+      final lines = <String>[
+        if (card.body.isNotEmpty) card.body,
+        ...card.items,
+        if (card.progress != null) 'Progress: ${card.progress}%',
+        if (card.qr != null && card.qr!.isNotEmpty) card.qr!,
+      ];
       ChoiceCardStore.instance.show(
         title: card.title,
-        text: card.body,
+        text: lines.join('\n'),
         ttlSeconds: card.ttl.inSeconds,
       );
     } catch (_) {
       // A bad server card must never break the link loop.
+    }
+  });
+  // Gateway choice questions render on the stage as tappable cards;
+  // the pick goes back as a choice.reply. One at a time, like the
+  // gateway itself enforces.
+  String? pendingChoiceCardId;
+  String? pendingChoiceId;
+  ChoiceCardStore.instance.addListener(() {
+    final choice = ChoiceCardStore.instance.lastChoice;
+    if (choice == null ||
+        pendingChoiceCardId == null ||
+        choice.cardId != pendingChoiceCardId) {
+      return;
+    }
+    final index = int.tryParse(choice.buttonId);
+    final hermesId = pendingChoiceId;
+    pendingChoiceCardId = null;
+    pendingChoiceId = null;
+    if (index != null && hermesId != null) {
+      service.replyChoice(hermesId, index);
+    }
+  });
+  service.onChoice.listen((choice) {
+    try {
+      final card = ChoiceCardStore.instance.show(
+        title: choice.title,
+        buttons: [
+          for (var i = 0; i < choice.options.length; i++)
+            CardButton(id: '$i', label: choice.options[i]),
+        ],
+        ttlSeconds: (choice.ttlSeconds ?? 60).round(),
+      );
+      pendingChoiceCardId = card.id;
+      pendingChoiceId = choice.id;
+    } catch (_) {
+      // A malformed choice must never break the link loop.
+    }
+  });
+  service.onChoiceClosed.listen((id) {
+    if (pendingChoiceId == id) {
+      pendingChoiceCardId = null;
+      pendingChoiceId = null;
+      ChoiceCardStore.instance.clear();
+    }
+  });
+  // Spoken replies from Hermes play through the gateway speech player
+  // (speaking pose included); the matching text reply is routed to
+  // onAssistantSpoken below so local TTS does not double-speak it.
+  service.onSpokenAudio.listen((audio) {
+    unawaited(_gatewaySpeech.play(audio.wavBytes, presentation));
+  });
+  // The answering profile's face becomes the stage character, through
+  // the same applyCharacter path as the bundled avatar. A null face
+  // (profile has none) restores the bundled Hermes avatar.
+  service.onFaceImage.listen((face) async {
+    final png = face.pngBytes;
+    if (png != null) {
+      presentation.applyCharacter(png);
+      return;
+    }
+    try {
+      final data = await rootBundle.load('assets/avatar/hermes.png');
+      presentation.applyCharacter(data.buffer.asUint8List());
+    } catch (_) {
+      // No bundled avatar available; keep the current character.
     }
   });
   // Server-sent working status drives the agent status line in chat.
@@ -266,7 +317,7 @@ Future<void> main() async {
       AgentStatusBus.instance.working(text);
     }
   });
-  // The on-screen Muse gadgets put the reply under the character while
+  // The on-screen Hermes gadgets put the reply under the character while
   // it streams, then speak a short form of it. The full text stays in chat.
   chat.onCaption = (text) {
     final caption = captionFromReply(text);
@@ -296,6 +347,23 @@ Future<void> main() async {
     final caption = captionFromReply(text);
     if (caption.isNotEmpty) presentation.applyStatus(caption);
   };
+  chat.onAssistantSpoken = (text) {
+    // Hermes spoke this reply itself (gateway audio): captions, status
+    // and any character image in the reply still apply, but the local
+    // TTS path must not run. The gateway speech player owns the
+    // speaking pose while its audio plays.
+    final live = LiveModeController.active;
+    if (live != null && live.deliverReply(text)) return;
+    final image = httpsImageUrlInReply(text);
+    if (image != null) {
+      unawaited(_drawChatCharacter(display, image));
+    }
+    final caption = captionFromReply(text);
+    if (caption.isNotEmpty) {
+      presentation.applyStatus(caption);
+      unawaited(settings.saveStatus(caption));
+    }
+  };
   chat.onAssistantDone = (text) {
     // A live (hands-free) session owns its turns: it shows the reply text,
     // speaks it itself, then re-opens the mic. Letting the normal path run
@@ -306,7 +374,7 @@ Future<void> main() async {
     if (image != null) {
       final host = Uri.tryParse(image)?.host;
       debugPrint(
-        '[muse] drawing character from chat'
+        '[hermes] drawing character from chat'
         '${host == null || host.isEmpty ? '' : ' ($host)'}',
       );
       unawaited(_drawChatCharacter(display, image));
@@ -327,44 +395,32 @@ Future<void> main() async {
     }
     unawaited(_speakReply(phone, presentation, spoken));
   };
-  final ble = BlePeripheralManager(
-    identity: identity.identity,
-    pairingStore: pairingStore,
-    version: _appVersion,
-    onProvisioned: service.wake,
-    // Mirror the setup log to the console so pairing failures are
-    // diagnosable from logcat (the ring buffer feeds Diagnostics too).
-    logger: (message) => debugPrint('[ble-setup] $message'),
-  );
-
   ActivityLog.instance.add(ActivityKind.system, 'App started');
 
   runApp(
-    MuseCompanionApp(
+    HermesCompanionApp(
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
-      sdkTokens: sdkTokens,
       phone: phone,
     ),
   );
 }
 
-/// Download a portrait Muse put in a chat reply. The invoke channel is
+/// Download a portrait Hermes put in a chat reply. The invoke channel is
 /// not involved; [AppCompanionDisplay.drawImageFromUrl] is the same
 /// downloader `display.draw_url` uses.
 Future<void> _drawChatCharacter(AppCompanionDisplay display, String url) async {
   try {
     final result = await display.drawImageFromUrl(url);
     if (!result.isOk) {
-      debugPrint('[muse] chat character was not drawn: ${result.error}');
+      debugPrint('[hermes] chat character was not drawn: ${result.error}');
     } else {
-      debugPrint('[muse] chat character drawn');
+      debugPrint('[hermes] chat character drawn');
     }
   } catch (e) {
-    debugPrint('[muse] chat character was not drawn: $e');
+    debugPrint('[hermes] chat character was not drawn: $e');
   }
 }
 
@@ -397,6 +453,49 @@ Future<void> _speakReply(
   }
 }
 
+/// Plays Hermes' own spoken replies (gateway audio streams, already
+/// WAV-wrapped by the service). Mirrors [_speakReply]'s pose discipline:
+/// the speaking pose is held while the clip plays, and a newer clip (or
+/// [stop]) supersedes an older one.
+class _GatewaySpeech {
+  final AudioPlayer _player = AudioPlayer();
+  int _generation = 0;
+  PresentationState? _presentation;
+
+  Future<void> play(Uint8List wavBytes, PresentationState presentation) async {
+    final generation = ++_generation;
+    _presentation = presentation;
+    presentation.applyPose(AvatarPose.speaking);
+    try {
+      await _player.stop();
+      await _player.play(BytesSource(wavBytes));
+      await _player.onPlayerComplete.first;
+    } catch (_) {
+      // A clip that fails to play must not wedge the pose.
+    } finally {
+      if (generation == _generation &&
+          presentation.pose == AvatarPose.speaking) {
+        presentation.applyPose(AvatarPose.idle);
+      }
+    }
+  }
+
+  Future<void> stop() async {
+    _generation++;
+    try {
+      await _player.stop();
+    } catch (_) {
+      // Already idle.
+    }
+    final presentation = _presentation;
+    if (presentation != null && presentation.pose == AvatarPose.speaking) {
+      presentation.applyPose(AvatarPose.idle);
+    }
+  }
+}
+
+final _GatewaySpeech _gatewaySpeech = _GatewaySpeech();
+
 /// Stop any in-progress speech immediately and return the avatar to idle.
 /// Safe to call when nothing is speaking (effectively a no-op). The
 /// caption is untouched — it was set separately.
@@ -405,6 +504,7 @@ Future<void> stopSpeaking(
   PresentationState presentation,
 ) async {
   _speakReplyGeneration++;
+  await _gatewaySpeech.stop();
   try {
     await phone.stopSpeak();
   } on PhoneActionException {
@@ -417,7 +517,7 @@ Future<void> stopSpeaking(
 
 /// Lets the executor post a photo or voice note before the service exists.
 
-/// Automatically captures photos on a schedule and posts them to the Muse
+/// Automatically captures photos on a schedule and posts them to the Hermes
 /// chat. Works without device.invoke - the app pushes photos itself via
 /// sendChat. Controlled by CompanionSettings.autoCaptureEnabled and
 /// autoCaptureIntervalMinutes.
@@ -443,7 +543,7 @@ class _AutoCaptureScheduler {
     if (!s.autoCaptureEnabled) return;
     final minutes = s.autoCaptureIntervalMinutes;
     _timer = Timer.periodic(Duration(minutes: minutes), (_) => _capture());
-    debugPrint('[muse] auto-capture every $minutes minutes');
+    debugPrint('[hermes] auto-capture every $minutes minutes');
   }
 
   void dispose() {
@@ -472,9 +572,9 @@ class _AutoCaptureScheduler {
           bytes: jpeg,
         ),
       ]);
-      debugPrint('[muse] auto-capture posted');
+      debugPrint('[hermes] auto-capture posted');
     } catch (e) {
-      debugPrint('[muse] auto-capture failed: $e');
+      debugPrint('[hermes] auto-capture failed: $e');
     }
   }
 
@@ -498,7 +598,7 @@ class _ChatPoster {
   }
 }
 
-/// Physical pixels of the primary view; the Muse sizes art from this.
+/// Physical pixels of the primary view; the Hermes sizes art from this.
 ({int width, int height}) _screenSize() {
   try {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
@@ -539,31 +639,27 @@ class _DisplayListener implements CompanionDisplayListener {
       _presentation.applySettings(settings);
 }
 
-class MuseCompanionApp extends StatefulWidget {
-  const MuseCompanionApp({
+class HermesCompanionApp extends StatefulWidget {
+  const HermesCompanionApp({
     super.key,
     required this.service,
     required this.presentation,
     required this.settings,
-    required this.ble,
     required this.chat,
-    required this.sdkTokens,
     required this.phone,
   });
 
   final GadgetService service;
   final PresentationState presentation;
   final SettingsStore settings;
-  final BlePeripheralManager ble;
   final ChatHistory chat;
-  final SecureSdkTokenStore sdkTokens;
   final PhoneBridge phone;
 
   @override
-  State<MuseCompanionApp> createState() => _MuseCompanionAppState();
+  State<HermesCompanionApp> createState() => _HermesCompanionAppState();
 }
 
-class _MuseCompanionAppState extends State<MuseCompanionApp>
+class _HermesCompanionAppState extends State<HermesCompanionApp>
     with WidgetsBindingObserver {
   Timer? _healthTimer;
   StreamSubscription<ConnectionState>? _linkSub;
@@ -621,7 +717,6 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
     _healthTimer?.cancel();
     _linkSub?.cancel();
     widget.service.stop();
-    widget.ble.dispose();
     widget.chat.close();
     widget.presentation.close();
     super.dispose();
@@ -642,19 +737,17 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild the theme whenever settings change (user or Muse).
+    // Rebuild the theme whenever settings change (user or Hermes).
     return StreamBuilder<void>(
       stream: widget.presentation.stream,
       builder: (context, _) => AppScope(
         service: widget.service,
         presentation: widget.presentation,
         settings: widget.settings,
-        ble: widget.ble,
         chat: widget.chat,
-        sdkTokens: widget.sdkTokens,
         phone: widget.phone,
         child: MaterialApp(
-          title: 'Muse Companion',
+          title: 'Hermes Companion',
           debugShowCheckedModeBanner: false,
           navigatorObservers: [routeObserver],
           theme: _themeFor(Brightness.light),

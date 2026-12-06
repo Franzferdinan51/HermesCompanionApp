@@ -14,7 +14,7 @@
 //
 // What the companion can do on the phone itself. The Android bridge
 // implements this; tests use a fake. Capture and recording return bytes
-// so the executor can post them into the Muse chat, which is how the
+// so the executor can post them into the Hermes chat, which is how the
 // model actually sees and hears.
 
 import 'dart:typed_data';
@@ -31,6 +31,18 @@ class PhoneActionException implements Exception {
 abstract class PhoneActions {
   /// One JPEG from the [facing] camera (`back` or `front`).
   Future<Uint8List> captureJpeg({String facing = 'back'});
+
+  /// One photo as raw little-endian RGB565 pixels (at most 640x512),
+  /// for the gadget `camera.capture` action. The default implementation
+  /// reports the capture as unsupported; the Android bridge overrides
+  /// it with a native capture + conversion.
+  Future<({int width, int height, Uint8List data})> captureRgb565({
+    String facing = 'back',
+  }) {
+    throw const PhoneActionException(
+      'RGB565 camera capture is not supported on this device',
+    );
+  }
 
   /// A mono 16-bit PCM WAV recorded for [seconds] (already capped).
   Future<Uint8List> recordWav(int seconds);

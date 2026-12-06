@@ -2,14 +2,10 @@
 // home screen renders the placeholder, the unpaired state and the
 // settings affordance, and settings navigates.
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/model.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
 import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:hermes_companion/ui/home_tabs.dart';
 import 'package:hermes_companion/ui/scope.dart';
@@ -24,34 +20,28 @@ void main() {
     final settings = await SettingsStore.init();
     final presentation = PresentationState(settings: settings.loadSettings());
     final service = GadgetService(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
       commands: const {},
       runCommand: (_, _, _) async => {'ok': true},
-      pairingStore: MemoryPairingStore(),
       version: '0.1.0',
-    );
-    final ble = BlePeripheralManager(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
-      pairingStore: MemoryPairingStore(),
-      version: '0.1.0',
+      credentialStore: MemoryHermesCredentialStore(),
+      host: '127.0.0.1',
+      port: 1,
     );
     final chat = ChatHistory();
     addTearDown(() async {
       await service.stop();
-      await ble.dispose();
       chat.close();
       presentation.close();
     });
-    // No pairing saved: the loop reports unpaired almost immediately.
-    unawaited(service.start());
+    // Not started: the service's initial state is unpaired, which is
+    // what the screen renders. (Starting the Hermes client here would
+    // spin a real WebSocket reconnect loop inside the fake-async zone.)
 
     await tester.pumpWidget(AppScope(
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
-      sdkTokens: SecureSdkTokenStore(),
       child: const MaterialApp(
         home: HomeTabs(),
       ),
@@ -63,7 +53,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    expect(find.text('Muse'), findsOneWidget);
+    expect(find.text('Hermes'), findsOneWidget);
     expect(find.text('Waiting for character'), findsOneWidget);
     expect(find.text('Not paired'), findsOneWidget);
 
@@ -83,7 +73,6 @@ void main() {
     // stays as the failure-path net (all stops are idempotent).
     // Unmount before returning so the character ticker is disposed.
     await service.stop();
-    await ble.dispose();
     chat.close();
     presentation.close();
     await tester.pumpWidget(const SizedBox.shrink());

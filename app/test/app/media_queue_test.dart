@@ -25,6 +25,15 @@ class _FakePhone implements PhoneActions {
       Uint8List(0);
 
   @override
+  Future<({int width, int height, Uint8List data})> captureRgb565({
+    String facing = 'back',
+  }) async => (
+    width: 2,
+    height: 1,
+    data: Uint8List.fromList([0x00, 0xF8, 0xE0, 0x07]),
+  );
+
+  @override
   Future<Uint8List> recordWav(int seconds) async => Uint8List(0);
 
   @override

@@ -1,190 +1,131 @@
-// Copyright (c) Meta Platforms, Inc. and affiliates.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
+// Pairing screen tests for the Hermes flow (stage 2): gateway host/port
+// entry prefilled with the default gateway, pairing-step mapping, and the
+// screen rendering its gateway form + instructions.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/model.dart';
 import 'package:hermes_companion/app/storage.dart';
-import 'package:hermes_companion/src/gadget/ble_setup.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
 import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:hermes_companion/ui/pairing_screen.dart';
 import 'package:hermes_companion/ui/scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../helpers/mock_platform.dart';
-
 void main() {
   group('pairingStepIndex', () {
-    test('idle starts at the waiting step', () {
-      expect(pairingStepIndex(BlePeripheralState.idle, null), 0);
-      expect(pairingStepIndex(BlePeripheralState.advertising, null), 0);
+    test('disconnected starts at the gateway step', () {
       expect(
-          pairingStepIndex(
-              BlePeripheralState.advertising, SetupEventKind.started),
-          0);
+        pairingStepIndex(HermesConnectionState.disconnected, paired: false),
+        0,
+      );
     });
 
-    test('connection and hello advance the handshake step', () {
-      expect(pairingStepIndex(BlePeripheralState.connected, null), 1);
+    test('connecting and handshaking advance to the connecting step', () {
       expect(
-          pairingStepIndex(
-              BlePeripheralState.connected, SetupEventKind.helloReceived),
-          1);
+        pairingStepIndex(HermesConnectionState.connecting, paired: false),
+        1,
+      );
+      expect(
+        pairingStepIndex(HermesConnectionState.handshaking, paired: false),
+        1,
+      );
     });
 
-    test('confirm moves to the credentials step', () {
+    test('pairing state shows the code step', () {
       expect(
-          pairingStepIndex(
-              BlePeripheralState.connected, SetupEventKind.pairingConfirmed),
-          2);
+        pairingStepIndex(HermesConnectionState.pairing, paired: false),
+        2,
+      );
     });
 
-    test('provisioning events map to the verifying step', () {
-      for (final kind in [
-        SetupEventKind.provisioning,
-        SetupEventKind.wifiConnecting,
-        SetupEventKind.wifiConnected,
-        SetupEventKind.wifiFailed,
-        SetupEventKind.failed,
-      ]) {
-        expect(pairingStepIndex(BlePeripheralState.connected, kind), 3,
-            reason: '$kind');
-      }
-    });
-
-    test('authOk and done reach the final step', () {
+    test('connected or paired reaches the final step', () {
       expect(
-          pairingStepIndex(
-              BlePeripheralState.connected, SetupEventKind.authOk),
-          4);
-      expect(pairingStepIndex(BlePeripheralState.done, null), 4);
-    });
-
-    test('disconnect falls back to the waiting step', () {
+        pairingStepIndex(HermesConnectionState.connected, paired: false),
+        3,
+      );
       expect(
-          pairingStepIndex(BlePeripheralState.advertising,
-              SetupEventKind.clientDisconnected),
-          0);
+        pairingStepIndex(HermesConnectionState.disconnected, paired: true),
+        3,
+      );
     });
   });
 
   group('PairingScreen', () {
-    late TestDefaultBinaryMessenger messenger;
-    late MockPlatformPlugins platform;
-
-    setUp(() {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      messenger = TestWidgetsFlutterBinding.instance.defaultBinaryMessenger;
-      // The wizard saves the (empty) SDK token before advertising; the
-      // secure-storage channel must answer or the start stalls.
-      platform = MockPlatformPlugins()..install();
-      messenger.setMockMethodCallHandler(
-        const MethodChannel(bleMethodChannel),
-        (call) async => switch (call.method) {
-          'isSupported' => true,
-          'isBluetoothOn' => true,
-          'start' => true,
-          'stop' => null,
-          'notify' => true,
-          'disconnect' => null,
-          _ => throw PlatformException(code: 'unimplemented'),
-        },
-      );
-      messenger.setMockStreamHandler(
-        const EventChannel(bleEventChannel),
-        MockStreamHandler.inline(onListen: (args, events) {}),
-      );
-    });
-
-    tearDown(() {
-      messenger.setMockMethodCallHandler(
-          const MethodChannel(bleMethodChannel), null);
-      messenger.setMockStreamHandler(
-          const EventChannel(bleEventChannel), null);
-      platform.uninstall();
-    });
-
     Future<void> pumpScreen(WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       final settings = await SettingsStore.init();
       final presentation =
           PresentationState(settings: settings.loadSettings());
       final service = GadgetService(
-        identity: const Identity('02:aa:bb:cc:dd:ee'),
         commands: const {},
         runCommand: (_, _, _) async => {'ok': true},
-        pairingStore: MemoryPairingStore(),
         version: '0.1.0',
-      );
-      final ble = BlePeripheralManager(
-        identity: const Identity('02:aa:bb:cc:dd:ee'),
-        pairingStore: MemoryPairingStore(),
-        version: '0.1.0',
+        credentialStore: MemoryHermesCredentialStore(),
+        host: '127.0.0.1',
+        port: 1,
       );
       final chat = ChatHistory();
       addTearDown(() async {
         await service.stop();
-        await ble.dispose();
         chat.close();
         presentation.close();
       });
-      await tester.pumpWidget(AppScope(
-        service: service,
-        presentation: presentation,
-        settings: settings,
-        ble: ble,
-        chat: chat,
-        sdkTokens: SecureSdkTokenStore(),
-        child: const MaterialApp(
-          home: PairingScreen(),
+      await tester.pumpWidget(
+        AppScope(
+          service: service,
+          presentation: presentation,
+          settings: settings,
+          chat: chat,
+          child: const MaterialApp(home: PairingScreen()),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows the advertised name and starts advertising',
+    testWidgets('shows the gateway form prefilled with the default gateway',
         (tester) async {
-      await pumpScreen(tester);
-
-      expect(find.text('Pair a Muse'), findsOneWidget);
-      expect(find.text('MuseGadgetCCDDEE'), findsOneWidget);
-      expect(find.text('Start pairing'), findsOneWidget);
-
-      await tester.tap(find.text('Start pairing'));
-      // Bounded pumps: the advertising spinner animates forever, so
-      // pumpAndSettle would time out. Poll until the state lands.
-      for (var i = 0;
-          i < 20 &&
-              find
-                  .text('Advertising — open the Muse app')
-                  .evaluate()
-                  .isEmpty;
-          i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-
-      expect(find.text('Advertising — open the Muse app'), findsOneWidget);
-      expect(find.text('Waiting for the Muse app'), findsOneWidget);
-      expect(find.text('Secure handshake'), findsOneWidget);
-
-      await tester.tap(find.text('Stop'));
+      SharedPreferences.setMockInitialValues({
+        'hermes_gateway_host': '100.68.208.113',
+        'hermes_gateway_port': 8765,
+      });
+      final settings = await SettingsStore.init();
+      final presentation =
+          PresentationState(settings: settings.loadSettings());
+      final service = GadgetService(
+        commands: const {},
+        runCommand: (_, _, _) async => {'ok': true},
+        version: '0.1.0',
+        credentialStore: MemoryHermesCredentialStore(),
+      );
+      final chat = ChatHistory();
+      addTearDown(() async {
+        await service.stop();
+        chat.close();
+        presentation.close();
+      });
+      await tester.pumpWidget(
+        AppScope(
+          service: service,
+          presentation: presentation,
+          settings: settings,
+          chat: chat,
+          child: const MaterialApp(home: PairingScreen()),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Start pairing'), findsOneWidget);
+
+      expect(find.text('Pair with Hermes'), findsOneWidget);
+      expect(find.text('100.68.208.113'), findsOneWidget);
+      expect(find.text('8765'), findsOneWidget);
+      expect(find.text('Connect'), findsOneWidget);
+      expect(find.text('How pairing works'), findsOneWidget);
+    });
+
+    testWidgets('renders with a plain service scope', (tester) async {
+      await pumpScreen(tester);
+      expect(find.text('Pair with Hermes'), findsOneWidget);
+      expect(find.text('Hermes gateway'), findsOneWidget);
     });
   });
 }

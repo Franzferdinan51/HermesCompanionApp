@@ -84,7 +84,7 @@ void main() {
       }),
       'https://cdn.example/face.png',
     );
-    expect(avatarUrlFromIdentity({'name': 'Muse'}), isNull);
+    expect(avatarUrlFromIdentity({'name': 'Hermes'}), isNull);
     expect(
       avatarUrlFromIdentity({'avatar': 'not a url'}),
       isNull,
