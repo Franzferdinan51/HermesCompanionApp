@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/systemone_client.dart';
-import 'package:muse_companion/app/systemone_toolmap.dart';
+import 'package:hermes_companion/app/systemone_client.dart';
+import 'package:hermes_companion/app/systemone_toolmap.dart';
 
 const _allTools = [
   'take_photo',

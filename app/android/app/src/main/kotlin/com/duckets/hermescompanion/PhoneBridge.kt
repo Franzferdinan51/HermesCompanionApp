@@ -1,4 +1,4 @@
-package dev.musecompanion.muse_companion
+package com.duckets.hermescompanion
 
 import android.Manifest
 import android.app.NotificationChannel

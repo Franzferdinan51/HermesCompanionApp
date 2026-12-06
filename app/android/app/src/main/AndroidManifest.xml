@@ -40,7 +40,7 @@
     <!-- USB On-The-Go: flash drives and other USB devices Muse can access. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application
-        android:label="Muse Companion"
+        android:label="Hermes Companion"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
@@ -72,7 +72,7 @@
             <meta-data
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
-            <!-- "Share to Juno": receive shared text and images from any app.
+            <!-- "Share to Hermes": receive shared text and images from any app.
                  Keep launchMode=singleTop (the plugin's warm stream delivers
                  via onNewIntent when this activity is on top; cold start is
                  handled by getInitialMedia). -->

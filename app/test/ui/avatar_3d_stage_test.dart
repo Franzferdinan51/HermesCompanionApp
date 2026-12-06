@@ -14,9 +14,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/avatar_motion.dart';
-import 'package:muse_companion/ui/avatar_3d_stage.dart';
-import 'package:muse_companion/ui/pixel_stage.dart';
+import 'package:hermes_companion/app/avatar_motion.dart';
+import 'package:hermes_companion/ui/avatar_3d_stage.dart';
+import 'package:hermes_companion/ui/pixel_stage.dart';
 
 void main() {
   Future<void> pumpStage(WidgetTester tester, AvatarPose pose) async {

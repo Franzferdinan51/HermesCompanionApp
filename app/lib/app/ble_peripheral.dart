@@ -26,12 +26,12 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
-import 'package:muse_companion/src/gadget/ble_framing.dart';
-import 'package:muse_companion/src/gadget/ble_setup.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/muse_api.dart';
-import 'package:muse_companion/src/gadget/pairing.dart';
-import 'package:muse_companion/src/gadget/service.dart';
+import 'package:hermes_companion/src/gadget/ble_framing.dart';
+import 'package:hermes_companion/src/gadget/ble_setup.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/muse_api.dart';
+import 'package:hermes_companion/src/gadget/pairing.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
 
 const String bleMethodChannel = 'dev.musecompanion/ble';
 const String bleEventChannel = 'dev.musecompanion/ble_events';

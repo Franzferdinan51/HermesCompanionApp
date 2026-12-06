@@ -8,4 +8,4 @@
     android:canPerformGestures="true"
     android:canTakeScreenshot="true"
     android:notificationTimeout="100"
-    android:settingsActivity="dev.musecompanion.muse_companion.MainActivity" />
+    android:settingsActivity="com.duckets.hermescompanion.MainActivity" />

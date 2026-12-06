@@ -34,8 +34,8 @@ import '../src/gadget/service.dart';
 import '../main.dart';
 import 'dashboard_screen.dart';
 import 'pairing_screen.dart';
-import 'muse_theme.dart';
-import 'avatar_video_stage.dart';
+import 'hermes_theme.dart';
+import 'pixel_stage.dart';
 import '../app/choice_cards.dart';
 import 'scope.dart';
 
@@ -209,9 +209,9 @@ class _Surface extends StatelessWidget {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
-      backgroundColor: museInk,
+      backgroundColor: hermesInk,
       body: DecoratedBox(
-        decoration: museBackdrop(),
+        decoration: hermesBackdrop(),
         child: Material(
           type: MaterialType.transparency,
           child: SafeArea(
@@ -250,12 +250,12 @@ class _Surface extends StatelessWidget {
                             behavior: HitTestBehavior.opaque,
                             onTap: onSleep,
                             child: ColoredBox(
-                              color: museInk.withValues(alpha: 0.94),
+                              color: hermesInk.withValues(alpha: 0.94),
                               child: Center(
                                 child: Text(
                                   'Tap to wake',
                                   style: theme.textTheme.titleMedium?.copyWith(
-                                    color: museMist,
+                                    color: hermesMist,
                                     letterSpacing: 1.2,
                                   ),
                                 ),
@@ -299,7 +299,7 @@ class _PortraitBody extends StatelessWidget {
         Text(
           'Tap to pet, hold to talk',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: museMist.withValues(alpha: 0.82),
+            color: hermesMist.withValues(alpha: 0.82),
           ),
         ),
         const SizedBox(height: 8),
@@ -351,7 +351,7 @@ class _LandscapeBody extends StatelessWidget {
                 Text(
                   'Tap to pet, hold to talk',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: museMist.withValues(alpha: 0.82),
+                    color: hermesMist.withValues(alpha: 0.82),
                   ),
                 ),
               ],
@@ -404,7 +404,7 @@ class _Header extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: MuseBubble(
+      child: HermesBubble(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Row(
           children: [
@@ -416,7 +416,7 @@ class _Header extends StatelessWidget {
               ),
             const Padding(
               padding: EdgeInsets.only(left: 6),
-              child: MuseLogo(size: 36),
+              child: HermesLogo(size: 36),
             ),
             IconButton(
               tooltip: 'Dashboard',
@@ -803,7 +803,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                AvatarVideoStage(
+                PixelStage(
                   pose: presentation.pose,
                   bytes: bytes,
                   bounceGeneration: _bounce,
@@ -852,7 +852,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
                     : 'Waiting for character',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: museMist.withValues(alpha: 0.88),
+                  color: hermesMist.withValues(alpha: 0.88),
                 ),
               ),
             ),
@@ -873,7 +873,7 @@ class _ChoiceCardOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -937,7 +937,7 @@ class _StatusLines extends StatelessWidget {
     if (lines.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: MuseBubble(
+      child: HermesBubble(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -983,7 +983,7 @@ class _ConnectionStatus extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          MuseBubble(
+          HermesBubble(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,

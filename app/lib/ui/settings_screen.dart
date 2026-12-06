@@ -43,7 +43,7 @@ import '../src/gadget/chat_events.dart';
 import 'dashboard_screen.dart';
 import 'diagnostics_screen.dart';
 import 'memory_screen.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'pairing_screen.dart';
 import 'scope.dart';
 import '../app/approval_service.dart';
@@ -729,7 +729,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         title: const Text('Companion Settings'),
         leading: widget.onBack == null
@@ -1683,7 +1683,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   OutlinedButton.icon(
                     onPressed: _sendAdbInfoToChat,
                     icon: const Icon(Icons.send),
-                    label: const Text('Send to Juno'),
+                    label: const Text('Send to Hermes'),
                   ),
                 ],
               ],
@@ -2008,7 +2008,7 @@ class _SettingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

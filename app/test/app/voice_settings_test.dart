@@ -17,7 +17,7 @@
 // predate the setting.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/model.dart';
+import 'package:hermes_companion/app/model.dart';
 
 void main() {
   group('CompanionSettings.speakReplies', () {

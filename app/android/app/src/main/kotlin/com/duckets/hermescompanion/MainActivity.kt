@@ -1,4 +1,4 @@
-package dev.musecompanion.muse_companion
+package com.duckets.hermescompanion
 
 import android.os.Bundle
 import android.os.Handler

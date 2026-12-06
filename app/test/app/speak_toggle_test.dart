@@ -26,8 +26,8 @@
 // always see fresh presentation state. This test pins that ordering.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/storage.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

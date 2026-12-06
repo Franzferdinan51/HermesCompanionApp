@@ -28,7 +28,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/ble_peripheral.dart';
 import '../src/gadget/service.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 
 class DiagnosticsScreen extends StatefulWidget {
@@ -112,7 +112,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scope = AppScope.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         title: const Text('Diagnostics'),
         actions: [
@@ -231,7 +231,7 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

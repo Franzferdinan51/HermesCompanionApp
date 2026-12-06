@@ -356,7 +356,7 @@ class _TranscriptPanel extends StatelessWidget {
               const SizedBox(height: 8),
               _bubble(
                 theme,
-                label: 'Juno',
+                label: 'Hermes',
                 text: reply == null || reply.isEmpty ? '…' : reply,
                 alignRight: false,
               ),
@@ -432,8 +432,8 @@ String _phaseLabel(LivePhase phase) => switch (phase) {
 String _phaseHint(LivePhase phase, String? pauseReason) => switch (phase) {
   LivePhase.listening => 'Speak — pause 2 seconds to send',
   LivePhase.finalizing => 'Sending your voice note…',
-  LivePhase.thinking => 'Juno is thinking…',
-  LivePhase.speaking => 'Listening resumes when Juno finishes',
+  LivePhase.thinking => 'Hermes is thinking…',
+  LivePhase.speaking => 'Listening resumes when Hermes finishes',
   LivePhase.starting => 'Opening the microphone…',
   LivePhase.paused => pauseReason ?? 'Paused',
   LivePhase.ended => 'Session over',

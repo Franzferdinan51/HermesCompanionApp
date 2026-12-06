@@ -20,13 +20,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/avatar_motion.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/phone_bridge.dart';
-import 'package:muse_companion/app/storage.dart';
-import 'package:muse_companion/src/gadget/commands.dart';
+import 'package:hermes_companion/app/avatar_motion.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/phone_bridge.dart';
+import 'package:hermes_companion/app/storage.dart';
+import 'package:hermes_companion/src/gadget/commands.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:muse_companion/src/gadget/service.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
 
 void main() {
   test('connection labels match the home bar', () {

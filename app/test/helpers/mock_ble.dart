@@ -16,7 +16,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
 
 /// scriptable stand-in for the platform GATT server + advertiser.
 class MockBleNative {

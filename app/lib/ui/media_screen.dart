@@ -20,7 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../app/chat.dart';
 import '../src/gadget/chat_events.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 
 /// Media gallery: photos as a thumbnail grid, voice notes as a playable
@@ -35,7 +35,7 @@ class MediaScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final theme = Theme.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         leading: onMenu == null
             ? null
@@ -238,7 +238,7 @@ class _VoiceTileState extends State<_VoiceTile> {
         '${at.minute.toString().padLeft(2, '0')}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: MuseBubble(
+      child: HermesBubble(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [

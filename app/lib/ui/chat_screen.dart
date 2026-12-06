@@ -27,8 +27,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
-import 'package:muse_companion/src/gadget/chat_events.dart';
-import 'package:muse_companion/src/gadget/phone_actions.dart';
+import 'package:hermes_companion/src/gadget/chat_events.dart';
+import 'package:hermes_companion/src/gadget/phone_actions.dart';
 
 import '../app/avatar_motion.dart';
 import '../app/activity_log.dart';
@@ -41,7 +41,7 @@ import '../app/share_intake.dart';
 import '../src/gadget/service.dart';
 import 'canvas_screen.dart';
 import 'live_screen.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 import '../app/captions.dart';
 import 'markdown_builders.dart';
@@ -833,7 +833,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     _lastOrientation = orientation;
     final landscape = orientation == Orientation.landscape;
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         leading: widget.onMenu == null
             ? null
@@ -1092,7 +1092,7 @@ class _EmptyHint extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const MuseLogo(size: 96),
+            const HermesLogo(size: 96),
             const SizedBox(height: 12),
             Text(
               ready
@@ -1100,7 +1100,7 @@ class _EmptyHint extends StatelessWidget {
                   : 'Messages you send appear here with their delivery state.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: museMist.withValues(alpha: 0.9),
+                color: hermesMist.withValues(alpha: 0.9),
               ),
             ),
           ],
@@ -1547,7 +1547,7 @@ class _Bubble extends StatelessWidget {
               colors: [
                 Color.lerp(fill, Colors.white, mine ? 0.22 : 0.08)!,
                 fill,
-                Color.lerp(fill, museBlueDeep, 0.28)!,
+                Color.lerp(fill, hermesIndigoDeep, 0.28)!,
               ],
             ),
             borderRadius: BorderRadius.circular(22),
@@ -1556,7 +1556,7 @@ class _Bubble extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: museBlue.withValues(alpha: 0.18),
+                color: hermesIndigo.withValues(alpha: 0.18),
                 blurRadius: 12,
                 offset: const Offset(0, 6),
               ),

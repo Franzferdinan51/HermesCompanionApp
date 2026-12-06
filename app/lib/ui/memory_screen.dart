@@ -10,7 +10,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/agent_memory.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 
 /// Memory screen: the agent's long-term facts, each expandable to its
 /// write history. Refreshes live when the agent writes while open.
@@ -73,7 +73,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         title: const Text('Agent memory'),
         actions: [
@@ -174,7 +174,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
           color: theme.colorScheme.onErrorContainer,
         ),
       ),
-      child: MuseBubble(
+      child: HermesBubble(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: ExpansionTile(
           shape: const Border(),

@@ -1,4 +1,4 @@
-package dev.musecompanion.muse_companion
+package com.duckets.hermescompanion
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -266,7 +266,7 @@ class UsbOtgManager(private val context: Context) {
     companion object {
         private const val TAG = "MuseUsbOtg"
         const val ACTION_USB_PERMISSION =
-            "dev.musecompanion.muse_companion.USB_PERMISSION"
+            "com.duckets.hermescompanion.USB_PERMISSION"
         private const val MAX_READ_BYTES = 10 * 1024 * 1024
         private const val MAX_LIST_ENTRIES = 500
     }

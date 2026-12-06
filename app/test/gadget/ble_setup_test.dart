@@ -5,11 +5,11 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart' hide CipherState;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/src/gadget/ble_framing.dart';
-import 'package:muse_companion/src/gadget/ble_setup.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/p256.dart';
-import 'package:muse_companion/src/gadget/pairing.dart';
+import 'package:hermes_companion/src/gadget/ble_framing.dart';
+import 'package:hermes_companion/src/gadget/ble_setup.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/p256.dart';
+import 'package:hermes_companion/src/gadget/pairing.dart';
 
 Map<String, Object?> _appVector() {
   final file = File('test/testdata/link_pairing_v5.json');

@@ -26,7 +26,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../app/ble_peripheral.dart';
 import '../src/gadget/ble_setup.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 
 /// Wizard step derived from the peripheral state and latest setup event.
@@ -239,7 +239,7 @@ class _PairingScreenState extends State<PairingScreen> {
   Widget build(BuildContext context) {
     final ble = AppScope.of(context).ble;
     final state = ble.state;
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(title: const Text('Pair a Muse')),
       body: ListView(
         padding: const EdgeInsets.all(24),
@@ -288,7 +288,7 @@ class _NameCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       child: Row(
         children: [
@@ -345,7 +345,7 @@ class _IdleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -418,7 +418,7 @@ class _WorkingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       child: Row(
         children: [
@@ -460,7 +460,7 @@ class _ProgressCard extends StatelessWidget {
     final failed =
         lastSetup == SetupEventKind.failed ||
         lastSetup == SetupEventKind.wifiFailed;
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,7 +593,7 @@ class _DoneCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       color: theme.colorScheme.primaryContainer,
       child: Column(
@@ -641,7 +641,7 @@ class _ErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       color: theme.colorScheme.errorContainer,
       child: Column(
@@ -689,7 +689,7 @@ class _UnsupportedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

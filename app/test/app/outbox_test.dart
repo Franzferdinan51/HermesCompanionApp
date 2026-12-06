@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/outbox.dart';
+import 'package:hermes_companion/app/outbox.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

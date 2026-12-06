@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/foreground.dart';
+import 'package:hermes_companion/app/foreground.dart';
 
 void main() {
   test('notification copy names the agent when connected', () {

@@ -14,15 +14,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
-import 'package:muse_companion/app/chat.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/storage.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/service.dart';
-import 'package:muse_companion/ui/home_tabs.dart';
-import 'package:muse_companion/ui/muse_theme.dart';
-import 'package:muse_companion/ui/scope.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/app/chat.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/storage.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
+import 'package:hermes_companion/ui/home_tabs.dart';
+import 'package:hermes_companion/ui/hermes_theme.dart';
+import 'package:hermes_companion/ui/scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -77,7 +77,7 @@ void main() {
 
   Finder drawerBubble() => find.descendant(
         of: find.byType(Drawer),
-        matching: find.byType(MuseBubble),
+        matching: find.byType(HermesBubble),
       );
 
   testWidgets('drawer lists six destinations, active gets the bubble glow',
@@ -113,7 +113,7 @@ void main() {
       );
     }
 
-    // Exactly one MuseBubble in the drawer: the active destination.
+    // Exactly one HermesBubble in the drawer: the active destination.
     expect(drawerBubble(), findsOneWidget);
     expect(
       find.descendant(of: drawerBubble(), matching: find.text('Home')),

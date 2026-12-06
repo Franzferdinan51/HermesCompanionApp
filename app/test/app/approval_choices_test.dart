@@ -4,7 +4,7 @@
 // and that queued requests bypass the popup once their tool is allowed.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/approval_service.dart';
+import 'package:hermes_companion/app/approval_service.dart';
 
 class _MemoryAllowStore implements AlwaysAllowStore {
   final Set<String> allowed = <String>{};

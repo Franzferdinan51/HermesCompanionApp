@@ -2,16 +2,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/choice_cards.dart';
-import 'package:muse_companion/app/home_integrations.dart';
-import 'package:muse_companion/app/media_queue.dart';
-import 'package:muse_companion/app/scenes.dart';
-import 'package:muse_companion/app/sensors_snapshot.dart';
-import 'package:muse_companion/app/vision_analyze.dart';
-import 'package:muse_companion/app/workspace_files.dart';
-import 'package:muse_companion/src/gadget/chat_events.dart';
-import 'package:muse_companion/src/gadget/commands.dart';
-import 'package:muse_companion/src/gadget/phone_actions.dart';
+import 'package:hermes_companion/app/choice_cards.dart';
+import 'package:hermes_companion/app/home_integrations.dart';
+import 'package:hermes_companion/app/media_queue.dart';
+import 'package:hermes_companion/app/scenes.dart';
+import 'package:hermes_companion/app/sensors_snapshot.dart';
+import 'package:hermes_companion/app/vision_analyze.dart';
+import 'package:hermes_companion/app/workspace_files.dart';
+import 'package:hermes_companion/src/gadget/chat_events.dart';
+import 'package:hermes_companion/src/gadget/commands.dart';
+import 'package:hermes_companion/src/gadget/phone_actions.dart';
 
 class _FakeMqttPublisher implements MqttPublisher {
   final List<Map<String, String>> published = [];

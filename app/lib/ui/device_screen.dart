@@ -19,7 +19,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/companion_platform.dart';
 import '../app/model.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 
 /// Device health dashboard: this phone's battery/model/app version plus
@@ -76,7 +76,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final scope = AppScope.of(context);
     final theme = Theme.of(context);
     final service = scope.service;
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         leading: widget.onMenu == null
             ? null
@@ -230,7 +230,7 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MuseBubble(
+    return HermesBubble(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

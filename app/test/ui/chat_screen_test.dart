@@ -14,14 +14,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
-import 'package:muse_companion/app/chat.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/storage.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/service.dart';
-import 'package:muse_companion/ui/chat_screen.dart';
-import 'package:muse_companion/ui/scope.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/app/chat.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/storage.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
+import 'package:hermes_companion/ui/chat_screen.dart';
+import 'package:hermes_companion/ui/scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

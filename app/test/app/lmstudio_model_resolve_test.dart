@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/lmstudio_client.dart';
+import 'package:hermes_companion/app/lmstudio_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

@@ -18,7 +18,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/activity_log.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 
 /// Activity log screen: newest-first event list with kind icons and
 /// success/failure coloring.
@@ -62,7 +62,7 @@ class ActivityScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         leading: onMenu == null
             ? null
@@ -104,7 +104,7 @@ class ActivityScreen extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, i) {
               final entry = entries[i];
-              return MuseBubble(
+              return HermesBubble(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,

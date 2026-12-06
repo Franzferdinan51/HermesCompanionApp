@@ -15,7 +15,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/workspace_files.dart';
+import 'package:hermes_companion/app/workspace_files.dart';
 
 void main() {
   late Directory root;

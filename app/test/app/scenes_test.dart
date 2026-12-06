@@ -15,7 +15,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/scenes.dart';
+import 'package:hermes_companion/app/scenes.dart';
 
 void main() {
   late Directory dir;

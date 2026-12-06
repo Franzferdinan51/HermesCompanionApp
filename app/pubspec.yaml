@@ -1,8 +1,8 @@
-name: muse_companion
-description: "Muse Companion - a full-color Muse gadget companion app for Android (iOS, macOS and Windows to follow)."
+name: hermes_companion
+description: "Hermes Companion - a full-color Hermes gadget companion app for Android, built on the Hermes Gadget SDK."
 publish_to: 'none'
 
-version: 0.3.2+14
+version: 0.1.0+1
 
 environment:
   sdk: ^3.11.1
@@ -85,13 +85,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/brand/juno-logo-glossy.png
-    - assets/brand/juno-bg-glossy.png
-    - assets/avatar/juno_typing.mp4
-    - assets/avatar/juno_idle.mp4
-    - assets/avatar/juno_orb.mp4
-    - assets/avatar/juno_talking.mp4
-    - assets/avatar/duck.glb
+    - assets/brand/hermes-logo.png
+    - assets/brand/hermes-bg-glossy.png
+    - assets/avatar/hermes.png
     # Mermaid UMD bundle (MIT, https://github.com/mermaid-js/mermaid)
     # for offline diagram rendering.
     - assets/js/mermaid.min.js

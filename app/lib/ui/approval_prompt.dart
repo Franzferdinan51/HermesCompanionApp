@@ -20,7 +20,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:muse_companion/app/approval_service.dart';
+import 'package:hermes_companion/app/approval_service.dart';
 
 /// How long after the popup appears before the choice buttons become
 /// tappable.

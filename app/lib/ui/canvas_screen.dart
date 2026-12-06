@@ -29,7 +29,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/canvas_store.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 
 /// Human-friendly relative timestamp, shared by the list and history.
 String _relativeTime(DateTime at) {
@@ -239,7 +239,7 @@ class _CanvasListScreenState extends State<CanvasListScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(title: const Text('Canvas')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -259,7 +259,7 @@ class _CanvasListScreenState extends State<CanvasListScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'No documents yet.\nAsk Juno to draft one, or create one yourself.',
+                      'No documents yet.\nAsk Hermes to draft one, or create one yourself.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.outline,
@@ -482,7 +482,7 @@ class _CanvasScreenState extends State<CanvasScreen> {
   @override
   Widget build(BuildContext context) {
     final doc = _doc;
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(
         title: Text(doc?.title ?? 'Canvas'),
         actions: [
@@ -959,7 +959,7 @@ class _VersionScreenState extends State<_VersionScreen> {
     final doc = _doc;
     final version = _version;
     final isCurrent = doc != null && doc.rev == widget.rev;
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(title: Text('Revision ${widget.rev}')),
       body: doc == null
           ? const Center(child: CircularProgressIndicator())

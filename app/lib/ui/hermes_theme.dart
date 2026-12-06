@@ -1,36 +1,37 @@
-// Muse Companion visual system.
+// Hermes Companion visual system.
 //
-// Facebook blue (#1877F2) is the primary. Surfaces are round, with a light
-// gloss band and a soft shadow, so controls read as bubbles rather than
-// flat Material tiles. The full-screen backdrop and the in-app mark are
-// the glossy assets in assets/brand. Launcher mipmaps are separate.
+// Deep indigo is the primary, gold the accent. Surfaces are round, with a
+// light gloss band and a soft shadow, so controls read as bubbles rather
+// than flat Material tiles. The full-screen backdrop and the in-app mark
+// are the glossy assets in assets/brand. Launcher mipmaps are separate.
 
 import 'package:flutter/material.dart';
 
-const Color museBlue = Color(0xFF1877F2);
-const Color museBlueDeep = Color(0xFF0A3F86);
-const Color museInk = Color(0xFF07101C);
-const Color museNight = Color(0xFF0C1828);
-const Color museMist = Color(0xFFF4F8FF);
+const Color hermesIndigo = Color(0xFF5A3FD4);
+const Color hermesIndigoDeep = Color(0xFF2A1A6E);
+const Color hermesGold = Color(0xFFD9A441);
+const Color hermesInk = Color(0xFF0A0618);
+const Color hermesNight = Color(0xFF150E2E);
+const Color hermesMist = Color(0xFFF5F1E8);
 
-const String museLogoAsset = 'assets/brand/juno-logo-glossy.png';
+const String hermesLogoAsset = 'assets/brand/hermes-logo.png';
 
-const String museBackdropAsset = 'assets/brand/juno-bg-glossy.png';
+const String hermesBackdropAsset = 'assets/brand/hermes-bg-glossy.png';
 
-ThemeData museTheme(Brightness brightness) {
+ThemeData hermesTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = ColorScheme.fromSeed(
-    seedColor: museBlue,
+    seedColor: hermesIndigo,
     brightness: brightness,
-    primary: museBlue,
+    primary: hermesIndigo,
     onPrimary: Colors.white,
-    surface: dark ? museNight : museMist,
+    surface: dark ? hermesNight : hermesMist,
   );
   final radius = BorderRadius.circular(22);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: museInk,
+    scaffoldBackgroundColor: hermesInk,
     splashFactory: InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
@@ -47,8 +48,8 @@ ThemeData museTheme(Brightness brightness) {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: museBlue,
-        backgroundColor: museBlue.withValues(alpha: dark ? 0.18 : 0.10),
+        foregroundColor: hermesIndigo,
+        backgroundColor: hermesIndigo.withValues(alpha: dark ? 0.18 : 0.10),
         shape: const CircleBorder(),
         side: BorderSide(
           color: Colors.white.withValues(alpha: dark ? 0.22 : 0.7),
@@ -57,7 +58,7 @@ ThemeData museTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: museBlue,
+        backgroundColor: hermesIndigo,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: radius),
         elevation: 0,
@@ -65,7 +66,7 @@ ThemeData museTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF13233C) : Colors.white,
+      fillColor: dark ? const Color(0xFF1E1745) : Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide.none,
@@ -73,19 +74,19 @@ ThemeData museTheme(Brightness brightness) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xFF16325C) : museBlueDeep,
+      backgroundColor: dark ? const Color(0xFF2A1A6E) : hermesIndigoDeep,
       contentTextStyle: const TextStyle(color: Colors.white),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: dark ? museNight : Colors.white,
+      backgroundColor: dark ? hermesNight : Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     dividerTheme: DividerThemeData(
       color: scheme.outline.withValues(alpha: 0.18),
     ),
     cardTheme: CardThemeData(
-      color: dark ? const Color(0xFF14305A) : Colors.white,
+      color: dark ? const Color(0xFF221650) : Colors.white,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -98,9 +99,9 @@ ThemeData museTheme(Brightness brightness) {
   );
 }
 
-/// A full-screen Muse page: gradient behind a transparent app bar.
-class MusePage extends StatelessWidget {
-  const MusePage({super.key, this.appBar, required this.body});
+/// A full-screen Hermes page: gradient behind a transparent app bar.
+class HermesPage extends StatelessWidget {
+  const HermesPage({super.key, this.appBar, required this.body});
 
   final PreferredSizeWidget? appBar;
   final Widget body;
@@ -112,7 +113,7 @@ class MusePage extends StatelessWidget {
       extendBodyBehindAppBar: appBar != null,
       appBar: appBar,
       body: DecoratedBox(
-        decoration: museBackdrop(),
+        decoration: hermesBackdrop(),
         child: Material(
           type: MaterialType.transparency,
           child: SafeArea(
@@ -129,9 +130,9 @@ class MusePage extends StatelessWidget {
   }
 }
 
-/// A rounded control with a top gloss and a soft blue shadow.
-class MuseBubble extends StatelessWidget {
-  const MuseBubble({
+/// A rounded control with a top gloss and a soft indigo shadow.
+class HermesBubble extends StatelessWidget {
+  const HermesBubble({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -147,7 +148,7 @@ class MuseBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = color ?? (dark ? const Color(0xFF14305A) : Colors.white);
+    final base = color ?? (dark ? const Color(0xFF221650) : Colors.white);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
@@ -157,7 +158,7 @@ class MuseBubble extends StatelessWidget {
           colors: [
             Color.lerp(base, Colors.white, dark ? 0.16 : 0.0)!,
             base,
-            Color.lerp(base, museBlueDeep, dark ? 0.25 : 0.06)!,
+            Color.lerp(base, hermesIndigoDeep, dark ? 0.25 : 0.06)!,
           ],
         ),
         border: Border.all(
@@ -165,7 +166,7 @@ class MuseBubble extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: museBlue.withValues(alpha: dark ? 0.28 : 0.16),
+            color: hermesIndigo.withValues(alpha: dark ? 0.28 : 0.16),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -199,10 +200,10 @@ class MuseBubble extends StatelessWidget {
   }
 }
 
-/// Glossy duck mark. The source has a white margin, so the circle is
-/// zoomed until that margin falls outside the clip.
-class MuseLogo extends StatelessWidget {
-  const MuseLogo({super.key, this.size = 40});
+/// Glossy Hermes mark with a gold glow. The widget clips to a circle and
+/// zooms slightly, the same treatment the old mark used.
+class HermesLogo extends StatelessWidget {
+  const HermesLogo({super.key, this.size = 40});
 
   final double size;
 
@@ -216,7 +217,7 @@ class MuseLogo extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: museBlue.withValues(alpha: 0.45),
+              color: hermesGold.withValues(alpha: 0.45),
               blurRadius: size * 0.28,
               offset: Offset(0, size * 0.08),
             ),
@@ -226,10 +227,10 @@ class MuseLogo extends StatelessWidget {
           child: Transform.scale(
             scale: 1.26,
             child: Image.asset(
-              museLogoAsset,
+              hermesLogoAsset,
               fit: BoxFit.cover,
               filterQuality: FilterQuality.medium,
-              semanticLabel: 'Muse Companion',
+              semanticLabel: 'Hermes Companion',
             ),
           ),
         ),
@@ -238,11 +239,11 @@ class MuseLogo extends StatelessWidget {
   }
 }
 
-BoxDecoration museBackdrop() {
+BoxDecoration hermesBackdrop() {
   return const BoxDecoration(
-    color: museInk,
+    color: hermesInk,
     image: DecorationImage(
-      image: AssetImage(museBackdropAsset),
+      image: AssetImage(hermesBackdropAsset),
       fit: BoxFit.cover,
       alignment: Alignment.center,
     ),

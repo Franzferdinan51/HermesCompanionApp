@@ -3,8 +3,8 @@
 // TTL auto-deny, withdrawal denies, exactly-once answers.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/approval_service.dart';
-import 'package:muse_companion/app/lmstudio_tools.dart';
+import 'package:hermes_companion/app/approval_service.dart';
+import 'package:hermes_companion/app/lmstudio_tools.dart';
 
 void main() {
   group('ApprovalService', () {

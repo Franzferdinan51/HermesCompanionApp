@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/choice_cards.dart';
+import 'package:hermes_companion/app/choice_cards.dart';
 
 void main() {
   late ChoiceCardStore store;

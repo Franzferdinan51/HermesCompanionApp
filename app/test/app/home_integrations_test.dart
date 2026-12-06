@@ -18,9 +18,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:muse_companion/app/home_integrations.dart';
-import 'package:muse_companion/app/lmstudio_tools.dart';
-import 'package:muse_companion/src/gadget/phone_actions.dart';
+import 'package:hermes_companion/app/home_integrations.dart';
+import 'package:hermes_companion/app/lmstudio_tools.dart';
+import 'package:hermes_companion/src/gadget/phone_actions.dart';
 
 class _FakePhone implements PhoneActions {
   @override

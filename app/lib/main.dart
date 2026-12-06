@@ -23,32 +23,32 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:muse_companion/app/approval_notifications.dart';
-import 'package:muse_companion/app/approval_service.dart';
-import 'package:muse_companion/app/agent_status.dart';
-import 'package:muse_companion/app/event_bus.dart';
-import 'package:muse_companion/app/activity_log.dart';
-import 'package:muse_companion/app/avatar_motion.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
-import 'package:muse_companion/app/captions.dart';
-import 'package:muse_companion/app/chat.dart';
-import 'package:muse_companion/app/choice_cards.dart';
-import 'package:muse_companion/app/companion_platform.dart';
-import 'package:muse_companion/app/home_integrations.dart';
-import 'package:muse_companion/app/foreground.dart';
-import 'package:muse_companion/app/live_mode.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/phone_bridge.dart';
-import 'package:muse_companion/app/storage.dart';
-import 'package:muse_companion/src/gadget/chat_events.dart';
-import 'package:muse_companion/src/gadget/phone_actions.dart';
-import 'package:muse_companion/src/gadget/commands.dart';
-import 'package:muse_companion/src/gadget/service.dart';
+import 'package:hermes_companion/app/approval_notifications.dart';
+import 'package:hermes_companion/app/approval_service.dart';
+import 'package:hermes_companion/app/agent_status.dart';
+import 'package:hermes_companion/app/event_bus.dart';
+import 'package:hermes_companion/app/activity_log.dart';
+import 'package:hermes_companion/app/avatar_motion.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/app/captions.dart';
+import 'package:hermes_companion/app/chat.dart';
+import 'package:hermes_companion/app/choice_cards.dart';
+import 'package:hermes_companion/app/companion_platform.dart';
+import 'package:hermes_companion/app/home_integrations.dart';
+import 'package:hermes_companion/app/foreground.dart';
+import 'package:hermes_companion/app/live_mode.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/phone_bridge.dart';
+import 'package:hermes_companion/app/storage.dart';
+import 'package:hermes_companion/src/gadget/chat_events.dart';
+import 'package:hermes_companion/src/gadget/phone_actions.dart';
+import 'package:hermes_companion/src/gadget/commands.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
 
 import 'ui/approval_prompt.dart';
 import 'ui/companion_screen.dart';
 import 'ui/home_tabs.dart';
-import 'ui/muse_theme.dart';
+import 'ui/hermes_theme.dart';
 import 'ui/scope.dart';
 
 const String _appVersion = '0.2.7';
@@ -95,13 +95,13 @@ Future<void> main() async {
       await settings.saveIntroSent(true);
     }
   } else {
-    // Fresh install: load the generic Muse logo as the default character.
+    // Fresh install: load the Hermes avatar as the default character.
     // The user's personal avatar is fetched on pairing via the avatar URL
     // mechanism (chat replies or link registration).
     try {
-      final data = await rootBundle.load('assets/brand/juno-logo-glossy.png');
+      final data = await rootBundle.load('assets/avatar/hermes.png');
       presentation.applyCharacter(data.buffer.asUint8List());
-      debugPrint('[muse] loaded generic logo as default character');
+      debugPrint('[muse] loaded Hermes avatar as default character');
     } catch (e) {
       debugPrint('[muse] could not load default character: $e');
     }
@@ -627,7 +627,7 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
     super.dispose();
   }
 
-  ThemeData _themeFor(Brightness brightness) => museTheme(brightness);
+  ThemeData _themeFor(Brightness brightness) => hermesTheme(brightness);
 
   ThemeMode _modeFor(String theme) {
     switch (theme) {

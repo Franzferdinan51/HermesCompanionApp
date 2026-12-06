@@ -15,9 +15,9 @@
 // Home tabs with floating side-dock navigation.
 //
 // Six destinations, no bottom bar. Navigation is a slim vertical dock
-// floating on the right edge in the MuseBubble aesthetic: small circular
+// floating on the right edge in the HermesBubble aesthetic: small circular
 // icon buttons in a semi-transparent pill, the active destination wrapped
-// in a glowing MuseBubble. The bottom of the screen stays clean and
+// in a glowing HermesBubble. The bottom of the screen stays clean and
 // full-bleed - no clearance workarounds needed in any tab.
 
 import 'package:flutter/material.dart';
@@ -28,7 +28,7 @@ import 'companion_screen.dart';
 import 'device_screen.dart';
 import 'media_screen.dart';
 import 'settings_screen.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'scope.dart';
 
 /// Home with side-dock navigation. Each tab keeps its own state via
@@ -94,7 +94,7 @@ class _HomeTabsState extends State<HomeTabs> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: museInk,
+      backgroundColor: hermesInk,
       // Slide-in navigation drawer. Nothing persistent overlays content;
       // Settings is a detail page, so the edge-drag gesture is off there
       // (its back button is the way out).
@@ -139,7 +139,7 @@ class _SettingsTab extends StatelessWidget {
 }
 
 /// Slide-in navigation drawer: the six destinations as icon + label rows.
-/// The active destination gets the MuseBubble glow so it's always clear
+/// The active destination gets the HermesBubble glow so it's always clear
 /// where you are. Tapping a destination navigates and closes the drawer;
 /// the scrim and edge-swipe behaviors are the standard Drawer ones.
 class _NavDrawer extends StatelessWidget {
@@ -157,7 +157,7 @@ class _NavDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Drawer(
-      backgroundColor: museInk,
+      backgroundColor: hermesInk,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,7 +166,7 @@ class _NavDrawer extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
               child: Row(
                 children: [
-                  const MuseLogo(size: 40),
+                  const HermesLogo(size: 40),
                   const SizedBox(width: 12),
                   Text(
                     'Muse',
@@ -195,8 +195,8 @@ class _NavDrawer extends StatelessWidget {
                       Icon(
                         active ? tab.activeIcon : tab.icon,
                         color: active
-                            ? museBlue
-                            : museMist.withValues(alpha: 0.75),
+                            ? hermesIndigo
+                            : hermesMist.withValues(alpha: 0.75),
                         size: 22,
                       ),
                       const SizedBox(width: 16),
@@ -206,8 +206,8 @@ class _NavDrawer extends StatelessWidget {
                           fontWeight:
                               active ? FontWeight.w700 : FontWeight.w500,
                           color: active
-                              ? museMist
-                              : museMist.withValues(alpha: 0.75),
+                              ? hermesMist
+                              : hermesMist.withValues(alpha: 0.75),
                         ),
                       ),
                     ],
@@ -223,7 +223,7 @@ class _NavDrawer extends StatelessWidget {
                         Navigator.of(context).pop();
                       },
                       child: active
-                          ? MuseBubble(child: row)
+                          ? HermesBubble(child: row)
                           : Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 10),

@@ -14,11 +14,11 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
-import 'package:muse_companion/src/gadget/ble_framing.dart';
-import 'package:muse_companion/src/gadget/ble_setup.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/service.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/src/gadget/ble_framing.dart';
+import 'package:hermes_companion/src/gadget/ble_setup.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
 
 class _FakeNetwork implements SetupNetwork {
   @override

@@ -1,4 +1,4 @@
-package dev.musecompanion.muse_companion
+package com.duckets.hermescompanion
 
 import android.app.Notification
 import android.service.notification.NotificationListenerService
