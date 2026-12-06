@@ -14,7 +14,7 @@
 //
 // A status page in the spirit of the reTerminal e-paper gadget: the
 // agent's name, the character, and one status line, plus the command
-// channel so a timed-out Muse command is visible on the phone.
+// channel so a timed-out Hermes command is visible on the phone.
 
 import 'dart:async';
 
@@ -95,7 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final presentation = scope.presentation;
     final service = scope.service;
     final theme = Theme.of(context);
-    final name = presentation.name ?? service.agentName ?? 'Muse';
+    final name = presentation.name ?? service.agentName ?? 'Hermes';
     final connection = presentation.connection ?? service.connectionState;
     final log = service.linkLog.reversed.take(12).toList();
     return HermesPage(
@@ -156,7 +156,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
                 Text(
-                  'Plug in a USB drive over OTG and ask Muse to run usb.list_volumes.',
+                  'Plug in a USB drive over OTG and ask Hermes to run usb.list_volumes.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.outline,
                   ),
@@ -186,7 +186,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 8),
                 Text(
                   service.invokesSeen == 0
-                      ? 'If Muse says a command timed out and invokes stay at 0, the phone is not receiving device.invoke.'
+                      ? 'If Hermes says a command timed out and invokes stay at 0, the phone is not receiving device.invoke.'
                       : service.resultsSent < service.invokesSeen
                       ? 'Invokes are arriving. A result that stays behind means the reply is not leaving the phone.'
                       : 'Commands are arriving and the phone is sending link.result.',
@@ -206,7 +206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 8),
                 if (log.isEmpty)
                   Text(
-                    'Nothing logged yet. Connect, then ask Muse to run device.health.',
+                    'Nothing logged yet. Connect, then ask Hermes to run device.health.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.outline,
                     ),

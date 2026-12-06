@@ -162,14 +162,14 @@ void main() {
 
   group('MQTT topics', () {
     test('topics resolve under the prefix', () {
-      expect(resolveMqttTopic('muse/', 'desk/lamp'), 'muse/desk/lamp');
-      expect(resolveMqttTopic('muse', 'desk/lamp'), 'muse/desk/lamp');
+      expect(resolveMqttTopic('hermes/', 'desk/lamp'), 'hermes/desk/lamp');
+      expect(resolveMqttTopic('hermes', 'desk/lamp'), 'hermes/desk/lamp');
     });
 
     test('escapes and wildcards are refused', () {
       for (final bad in ['', '/abs', 'a/../b', 'sensors/#', 'sensors/+']) {
         expect(
-          () => resolveMqttTopic('muse/', bad),
+          () => resolveMqttTopic('hermes/', bad),
           throwsA(isA<HomeIntegrationException>()),
           reason: bad,
         );
@@ -228,8 +228,8 @@ void main() {
         {'topic': 'desk/lamp/set', 'message': 'on'},
         ctx(config: config, publisher: publisher),
       );
-      expect(out, 'Published to muse/desk/lamp/set.');
-      expect(publisher.topics, ['muse/desk/lamp/set']);
+      expect(out, 'Published to hermes/desk/lamp/set.');
+      expect(publisher.topics, ['hermes/desk/lamp/set']);
     });
   });
 

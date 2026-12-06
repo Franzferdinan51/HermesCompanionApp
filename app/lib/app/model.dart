@@ -88,7 +88,7 @@ bool isAnimatedImage(Uint8List bytes) {
 /// Companion display preferences, matching `companion.set_display`.
 ///
 /// The full-color app has no use for the e-paper controls (frontlight
-/// brightness/warmth, refresh interval, orientation flip): the Muse and the
+/// brightness/warmth, refresh interval, orientation flip): the Hermes and the
 /// user instead choose a color theme and whether the companion screen keeps
 /// the display awake.
 class CompanionSettings {
@@ -119,7 +119,7 @@ class CompanionSettings {
     this.mqttHost = '',
     this.mqttPort = 1883,
     this.mqttUsername = '',
-    this.mqttTopicPrefix = 'muse/',
+    this.mqttTopicPrefix = 'hermes/',
   });
 
   /// One of `light`, `dark` or `system`.
@@ -129,48 +129,48 @@ class CompanionSettings {
   /// Speak assistant chat replies on the phone speaker.
   final bool speakReplies;
 
-  /// Let Muse place calls with `phone.call`. Off until the user opts in.
+  /// Let Hermes place calls with `phone.call`. Off until the user opts in.
   final bool allowCalls;
 
-  /// Let Muse send texts directly with `phone.sms`. Off until the user opts in.
+  /// Let Hermes send texts directly with `phone.sms`. Off until the user opts in.
   final bool allowSendSms;
 
   /// Media volume used when a reply is spoken, 0–100.
   ///
   /// The Home Assistant Voice gadget keeps a speaker dial. This is that
-  /// dial for the phone speaker. Muse cannot change it.
+  /// dial for the phone speaker. Hermes cannot change it.
   final int speechVolume;
 
   /// Installed speech-engine voice name. Empty means the clearest voice
-  /// for this phone's language. Muse cannot change it.
+  /// for this phone's language. Hermes cannot change it.
   final String speechVoice;
 
   /// `back` or `front`. Used by the camera button and by vision.capture
-  /// when Muse does not name a camera. Muse cannot change the saved choice.
+  /// when Hermes does not name a camera. Hermes cannot change the saved choice.
   final String cameraFacing;
 
   /// Automatically capture and post photos on a schedule. When enabled,
   /// the app takes a photo with the selected camera every
-  /// [autoCaptureIntervalMinutes] and posts it to the Muse chat.
+  /// [autoCaptureIntervalMinutes] and posts it to the Hermes chat.
   final bool autoCaptureEnabled;
 
   /// Minutes between automatic captures. 15, 30, 60, 120, or 240.
   final int autoCaptureIntervalMinutes;
 
-  /// Share ADB/wireless-ADB connection info with Muse via chat so remote
+  /// Share ADB/wireless-ADB connection info with Hermes via chat so remote
   /// troubleshooting is possible. Includes pairing status and port.
   final bool adbInfoSharingEnabled;
 
-  /// Let Muse use USB mass-storage commands (usb.list_devices,
+  /// Let Hermes use USB mass-storage commands (usb.list_devices,
   /// usb.list_volumes, usb.list_files, usb.read_file). On until the user
   /// opts out.
   final bool usbStorageEnabled;
 
-  /// Let Muse use USB serial commands (all usb.serial_*). On until the
+  /// Let Hermes use USB serial commands (all usb.serial_*). On until the
   /// user opts out.
   final bool usbSerialEnabled;
 
-  /// Listen for the wake word ("Hey Jarvis" stand-in until a "Hey Muse"
+  /// Listen for the wake word ("Hey Jarvis" stand-in until a "Hey Hermes"
   /// model is trained) on the companion screen. Off by default; costs
   /// extra battery when on.
   final bool wakeWordEnabled;
@@ -199,7 +199,7 @@ class CompanionSettings {
   /// Base URL of the local Mac TTS server (Drama 3 / Qwen3-TTS).
   final String localTtsBase;
 
-  /// Let Muse read and drive the smart home through Home Assistant.
+  /// Let Hermes read and drive the smart home through Home Assistant.
   /// Off until the user opts in and enters a base URL + token.
   final bool homeAssistantEnabled;
 
@@ -207,7 +207,7 @@ class CompanionSettings {
   /// The long-lived token lives in secure storage, never here.
   final String homeAssistantBaseUrl;
 
-  /// Let Muse publish to an MQTT broker. Off until the user opts in.
+  /// Let Hermes publish to an MQTT broker. Off until the user opts in.
   final bool mqttEnabled;
 
   /// MQTT broker host, e.g. 192.168.1.10. The password lives in
@@ -220,8 +220,8 @@ class CompanionSettings {
   /// MQTT username, or '' for anonymous.
   final String mqttUsername;
 
-  /// All agent publishes stay under this prefix (default `muse/`).
-  /// Muse cannot publish outside it.
+  /// All agent publishes stay under this prefix (default `hermes/`).
+  /// Hermes cannot publish outside it.
   final String mqttTopicPrefix;
 
   CompanionSettings copyWith({
@@ -384,14 +384,14 @@ class CompanionSettings {
   }
 
   /// Topic prefix the agent may publish under. Normalized to end with
-  /// exactly one `/`; falls back to `muse/` when empty or invalid.
+  /// exactly one `/`; falls back to `hermes/` when empty or invalid.
   static String _mqttPrefix(Object? value) {
-    if (value is! String) return 'muse/';
+    if (value is! String) return 'hermes/';
     final prefix = value.trim();
-    if (prefix.isEmpty || prefix.length > 120) return 'muse/';
-    if (!RegExp(r'^[A-Za-z0-9/_-]+$').hasMatch(prefix)) return 'muse/';
+    if (prefix.isEmpty || prefix.length > 120) return 'hermes/';
+    if (!RegExp(r'^[A-Za-z0-9/_-]+$').hasMatch(prefix)) return 'hermes/';
     final clean = prefix.replaceAll(RegExp(r'/+$'), '');
-    if (clean.isEmpty) return 'muse/';
+    if (clean.isEmpty) return 'hermes/';
     return '$clean/';
   }
 
@@ -578,7 +578,7 @@ class PresentationState {
     notify();
   }
 
-  /// Apply the agent (Muse) display name.
+  /// Apply the agent (Hermes) display name.
   void applyName(String? name) {
     if (_name == name) return;
     _name = name;

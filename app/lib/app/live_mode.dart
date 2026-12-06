@@ -18,7 +18,7 @@
 // half. This port keeps the loop shape but reuses this app's existing
 // pieces instead of reimplementing them: the mic via
 // PhoneBridge.start/stopRecording, speech recognition via the normal
-// voice-note send path (the Muse transcribes the WAV and reports what it
+// voice-note send path (the Hermes transcribes the WAV and reports what it
 // heard), and speech via PhoneBridge.speak with its master killswitch.
 
 import 'dart:async';
@@ -269,7 +269,7 @@ class LiveModeController extends ChangeNotifier {
   }
 
   /// 2s of silence (or the utterance cap): close the mic and send what
-  /// was captured through the normal voice-note path. The Muse
+  /// was captured through the normal voice-note path. The Hermes
   /// transcribes the WAV and its reply completes the turn.
   Future<void> _finalizeUtterance() async {
     if (!_isOurs || _phase != LivePhase.listening) return;

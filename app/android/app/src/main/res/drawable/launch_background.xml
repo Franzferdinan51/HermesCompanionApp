@@ -4,7 +4,7 @@
     <item>
         <bitmap
             android:gravity="fill"
-            android:src="@drawable/muse_backdrop" />
+            android:src="@drawable/hermes_backdrop" />
     </item>
 
     <!-- You can insert your own image assets here -->

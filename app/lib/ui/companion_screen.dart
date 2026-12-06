@@ -218,7 +218,7 @@ class _Surface extends StatelessWidget {
             child: Column(
               children: [
                 _Header(
-                  name: presentation.name ?? 'Muse',
+                  name: presentation.name ?? 'Hermes',
                   battery: presentation.battery,
                   asleep: asleep,
                   onSleep: onSleep,
@@ -589,7 +589,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
     scope.presentation.applyStatus('Listening…');
     try {
       if (!scope.service.isRegistered) {
-        _needMuse();
+        _needHermes();
         return;
       }
       // 10s gives time for a full spoken command after the keyword.
@@ -630,9 +630,9 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
     }
   }
 
-  void _needMuse() {
+  void _needHermes() {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Connect to your Muse before talking.')),
+      const SnackBar(content: Text('Connect to your Hermes before talking.')),
     );
   }
 
@@ -666,7 +666,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
       return;
     }
     setState(() => _pets++);
-    if (!scope.service.isRegistered) _needMuse();
+    if (!scope.service.isRegistered) _needHermes();
   }
 
   Future<void> _beginRecording() async {
@@ -674,7 +674,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
     final scope = AppScope.of(context);
     if (!scope.service.isRegistered) {
       if (!mounted) return;
-      _needMuse();
+      _needHermes();
       return;
     }
     _holding = true;
@@ -852,7 +852,7 @@ class _CharacterState extends State<_Character> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: Text(
                 connected
-                    ? 'Asking your Muse for a character…'
+                    ? 'Asking your Hermes for a character…'
                     : 'Waiting for character',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(

@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Voice, vision, and the phone controls Muse can ask for. -->
+    <!-- Voice, vision, and the phone controls Hermes can ask for. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
@@ -27,7 +27,7 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
-    <!-- USB On-The-Go: flash drives and other USB devices Muse can access. -->
+    <!-- USB On-The-Go: flash drives and other USB devices Hermes can access. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application
         android:label="Hermes Companion"
@@ -93,7 +93,7 @@
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
         <service
-            android:name=".MuseNotificationListener"
+            android:name=".HermesNotificationListener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -104,7 +104,7 @@
              turns this on in system Accessibility settings. It is not a
              package-wide query and it does not run a shell. -->
         <service
-            android:name=".MuseAccessibilityService"
+            android:name=".HermesAccessibilityService"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
@@ -112,7 +112,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.accessibilityservice"
-                android:resource="@xml/muse_accessibility_service" />
+                android:resource="@xml/hermes_accessibility_service" />
         </service>
     </application>
     <!-- Required to query activities that can process text, see:

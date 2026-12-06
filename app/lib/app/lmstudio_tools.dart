@@ -7,7 +7,7 @@
 // lmstudio_client.dart never changes.
 //
 // The registry maps 1:1 onto the phone commands in commands.dart, so the
-// local model gets the same capabilities Muse would have if
+// local model gets the same capabilities Hermes would have if
 // device.invoke worked.
 
 import 'dart:convert';
@@ -979,7 +979,7 @@ Map<String, LmTool> get _registry => {
     requiresApproval: true,
     description:
         'Publish a message to the MQTT broker under the configured '
-        'topic prefix (default muse/). Absolute topics, wildcards and '
+        'topic prefix (default hermes/). Absolute topics, wildcards and '
         'escapes are refused.',
     parameters: _objectSchema({
       'topic': _strParam('Topic under the prefix, e.g. desk/lamp/set.'),

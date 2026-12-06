@@ -413,7 +413,7 @@ Future<({ui.Image image, CharacterFrame body})> _portraitFrame(
 
 Future<String> _stageModel(Uint8List bytes) async {
   final dir = await getTemporaryDirectory();
-  final file = File('${dir.path}/muse_avatar.glb');
+  final file = File('${dir.path}/hermes_avatar.glb');
   await file.writeAsBytes(bytes, flush: true);
   return file.path;
 }
@@ -519,7 +519,7 @@ class _StagePainter extends CustomPainter {
         ..strokeCap = StrokeCap.butt
         ..color = accent.withValues(alpha: thinking);
       canvas.drawArc(bezelRect, arc.start, arc.sweep, false, sweep);
-      // Orbiting balls like Muse's thinking indicator.
+      // Orbiting balls like Hermes's thinking indicator.
       // Three glowing balls circle the avatar at different speeds/phases.
       for (var b = 0; b < 3; b++) {
         final orbitRadius = side * (0.38 + b * 0.04);
@@ -718,7 +718,7 @@ class _StagePainter extends CustomPainter {
     return math.max(at, was);
   }
 
-  /// Round placeholder until Muse sends its own picture. Not the stock
+  /// Round placeholder until Hermes sends its own picture. Not the stock
   /// firmware character: no hood, no peach face, no stubby arms. Eyes and
   /// a mouth follow the mode. A photo never gets these drawn on top.
   void _face(

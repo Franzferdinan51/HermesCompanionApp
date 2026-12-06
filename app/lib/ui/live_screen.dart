@@ -1,7 +1,7 @@
 // Fullscreen live conversation screen: the UI half of live mode.
 //
 // Shows the session phase as a big animated mic indicator, the current
-// utterance's transcript (what the Muse heard), the agent's reply text as
+// utterance's transcript (what the Hermes heard), the agent's reply text as
 // it streams, elapsed time, and a prominent STOP button. Entry point is
 // the Live button in the chat composer.
 
@@ -323,7 +323,7 @@ class _PhaseOrb extends StatelessWidget {
   }
 }
 
-/// The live transcript: what the Muse heard you say, and the reply text
+/// The live transcript: what the Hermes heard you say, and the reply text
 /// as it streams in. Reads the session's own messages so earlier chat
 /// history never leaks into the cards.
 class _TranscriptPanel extends StatelessWidget {

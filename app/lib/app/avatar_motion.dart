@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Motion for the user's own Muse portrait.
+// Motion for the user's own Hermes portrait.
 //
 // The Waveshare, AiPi and Pocket screens move a character through idle,
 // listening, thinking and speaking (see esp32/avatar/muse_pixel.c). The
 // phone does not draw Meta's default pixel character. It moves the image
-// Muse already sent — a JPEG, PNG, animated GIF, animated WebP, or GLB —
+// Hermes already sent — a JPEG, PNG, animated GIF, animated WebP, or GLB —
 // with the same timing: idle bob sin(t*1.8), listening bob sin(t*3) plus
 // rings, thinking bob sin(t*2.4) and lean sin(t*1.3), speaking bob
 // sin(t*5) plus a scale pulse and rings.

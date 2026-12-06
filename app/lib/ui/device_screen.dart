@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Device tab: phone health + Muse link status dashboard.
+// Device tab: phone health + Hermes link status dashboard.
 
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -23,8 +23,8 @@ import 'hermes_theme.dart';
 import 'scope.dart';
 
 /// Device health dashboard: this phone's battery/model/app version plus
-/// the Muse link state. The gadget firmware's `device.health` is queried
-/// through the Muse link when available; until then the phone side is
+/// the Hermes link state. The gadget firmware's `device.health` is queried
+/// through the Hermes link when available; until then the phone side is
 /// shown with the link state beside it.
 class DeviceScreen extends StatefulWidget {
   const DeviceScreen({super.key, this.onMenu});
@@ -136,7 +136,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 ),
                 const SizedBox(height: 12),
                 _SectionCard(
-                  title: 'Muse link',
+                  title: 'Hermes link',
                   rows: [
                     _row(
                       theme,
@@ -176,7 +176,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                       theme,
                       Icons.watch_outlined,
                       'Firmware health',
-                      'Query via the Muse link — coming with the 2.06 board',
+                      'Served on demand through the Hermes link (device.health)',
                     ),
                   ],
                 ),

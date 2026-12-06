@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 // App-layer implementation of the `CompanionDisplay` / `CompanionHealth`
-// platform sides from commands.dart. This is where the Muse's display commands
+// platform sides from commands.dart. This is where the Hermes's display commands
 // touch the real device: downloading+caching character images, persisting the
 // caption, applying display preferences and reporting health. It performs no
 // presentation logic itself — decoded images and captions are handed back to
@@ -152,7 +152,7 @@ class AppCompanionDisplay implements CompanionDisplay {
     }
   }
 
-  /// Last character the Muse sent, so a restart does not sit on the
+  /// Last character the Hermes sent, so a restart does not sit on the
   /// placeholder until the next draw.
   static Future<Uint8List?> loadCachedCharacter() async {
     try {
@@ -222,13 +222,13 @@ class AppCompanionDisplay implements CompanionDisplay {
 
   static Future<String> _lastCharacterPath() async {
     final dir = await getApplicationSupportDirectory();
-    return '${dir.path}/muse_character_last';
+    return '${dir.path}/hermes_character_last';
   }
 
   Future<String> _cachePath(String url) async {
     final digest = sha256.convert(utf8.encode(url));
     final dir = await getApplicationCacheDirectory();
-    return '${dir.path}/muse_character_${digest.toString()}';
+    return '${dir.path}/hermes_character_${digest.toString()}';
   }
 
   Future<ui.Image> _decode(Uint8List bytes) {

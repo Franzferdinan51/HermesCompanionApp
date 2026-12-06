@@ -380,7 +380,7 @@ void main() {
         display: display,
         health: _FakeHealth(),
         phone: phone,
-        postToMuse: (message, attachments) async {
+        postToHermes: (message, attachments) async {
           posted = message;
           items = attachments;
           return {'ok': true};
@@ -405,7 +405,7 @@ void main() {
         display: display,
         health: _FakeHealth(),
         phone: phone,
-        postToMuse: (message, attachments) async {
+        postToHermes: (message, attachments) async {
           posted = message;
           items = attachments;
           return {'ok': true};
@@ -435,7 +435,7 @@ void main() {
         health: _FakeHealth(),
         phone: phone,
         cameraFacing: () => 'front',
-        postToMuse: (message, attachments) async => {'ok': true},
+        postToHermes: (message, attachments) async => {'ok': true},
       );
       await seeing.run('vision.capture', {}, null);
       expect(phone.lastFacing, 'front');
@@ -808,7 +808,7 @@ void main() {
       const config = HomeIntegrationConfig(
         mqttEnabled: true,
         mqttHost: 'broker.local',
-        mqttTopicPrefix: 'muse/',
+        mqttTopicPrefix: 'hermes/',
       );
       final ex = executor(config: config);
       final result = await ex.run('mqtt.publish', {
@@ -816,7 +816,7 @@ void main() {
         'message': 'on',
       }, null);
       expect(result['ok'], isTrue);
-      expect((result['payload'] as Map)['topic'], 'muse/desk/lamp/set');
+      expect((result['payload'] as Map)['topic'], 'hermes/desk/lamp/set');
 
       expect(
         (await ex.run('mqtt.publish', {

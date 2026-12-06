@@ -3,7 +3,7 @@
 // The timing comes from muse_pixel.c: breathing, blinks, wandering gaze,
 // sparkles, sound-wave arcs, per-mode colour schemes, and the boot, error,
 // off, and happy beats. The phone does not draw Meta's default character.
-// These values move the picture Muse sent, or a plain round placeholder.
+// These values move the picture Hermes sent, or a plain round placeholder.
 
 import 'dart:math' as math;
 

@@ -54,7 +54,7 @@ class ChatMessage {
   final ChatRole role;
   bool streaming;
 
-  /// Muse message id, so streamed deltas land on the same bubble.
+  /// Hermes message id, so streamed deltas land on the same bubble.
   String? serverId;
 
   /// Optional attachment sent with this message (voice note WAV or photo
@@ -108,14 +108,14 @@ class ChatHistory {
   /// Activity code from `agent.status`, such as `thinking`.
   void Function(String code)? onActivity;
 
-  /// Transcript Muse attached to the latest voice note.
+  /// Transcript Hermes attached to the latest voice note.
   void Function(String text)? onHeard;
 
   /// Last finished assistant reply, for "say it again".
   String? get lastReply => _lastReply;
   String? _lastReply;
 
-  /// Short Muse activity label from `agent.status`, or empty.
+  /// Short Hermes activity label from `agent.status`, or empty.
   String get activity => _activity;
 
   /// True while an assistant bubble is still receiving text.
@@ -374,7 +374,7 @@ class ChatHistory {
     }
   }
 
-  /// Replace the latest "Voice note" bubble with what Muse heard.
+  /// Replace the latest "Voice note" bubble with what Hermes heard.
   ///
   /// Typed messages are left alone, so an echo of the user's own text
   /// does not add a second bubble.

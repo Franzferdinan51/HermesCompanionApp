@@ -16,7 +16,7 @@
 //
 // Replies arrive on the chat subscription and show up as assistant
 // bubbles. A voice note and a photo go out as chat attachments, the
-// same shape the Muse gadget firmware uses.
+// same shape the Hermes gadget firmware uses.
 
 import 'dart:async';
 import 'dart:convert';
@@ -767,7 +767,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             Flexible(
               child: Text(
-                agent == null ? 'Message Muse' : 'Message $agent',
+                agent == null ? 'Message Hermes' : 'Message $agent',
                 style: landscape ? const TextStyle(fontSize: 16) : null,
               ),
             ),
@@ -1842,7 +1842,7 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = ready
-        ? 'Message your Muse…'
+        ? 'Message your Hermes…'
         : switch (connection) {
             ConnectionState.unpaired => 'Pair first to message…',
             ConnectionState.connecting ||

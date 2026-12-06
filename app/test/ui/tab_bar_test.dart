@@ -130,7 +130,7 @@ void main() {
 
     // Drawer closed; Chat screen is showing.
     expect(isDrawerOpen(tester), isFalse);
-    expect(find.text('Message Muse'), findsOneWidget);
+    expect(find.text('Message Hermes'), findsOneWidget);
 
     // The glow followed the active tab.
     await openDrawer(tester);

@@ -18,7 +18,7 @@
 // and wraps 4 lines of ASCII, the companion shows full-color images at the
 // phone's resolution and full Unicode captions, and — like the Linux
 // gadget's shell and the phone app's own device pairing — it lets the
-// Muse see, hear, and act on this phone.
+// Hermes see, hear, and act on this phone.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -36,13 +36,13 @@ import '../../app/workspace_files.dart';
 /// Longest status caption the app accepts (UTF-16 code units).
 const int maxStatusChars = 4000;
 
-/// Timeout the Muse allows an image command, in milliseconds.
+/// Timeout the Hermes allows an image command, in milliseconds.
 const int drawImageTimeoutMs = 60000;
 
 /// Builds the `commands_v2` map registered with `link.register`.
 ///
 /// [screenWidth]/[screenHeight] are the display's pixel dimensions; the
-/// Muse prepares character art from this description.
+/// Hermes prepares character art from this description.
 Map<String, Object?> companionCommandSpecs({
   required int screenWidth,
   required int screenHeight,
@@ -75,7 +75,7 @@ Map<String, Object?> companionCommandSpecs({
       'idle, listening, thinking, speaking, boot, and shutdown. The portrait '
       'blinks and looks around. A thinking spinner and a listen ring stay on '
       'the bezel. A short tap pets the picture and does not dismiss it. '
-      'Prefer a sharp picture of your own Muse, not a tiny pixel icon. '
+      'Prefer a sharp picture of your own Hermes, not a tiny pixel icon. '
       'Plain http:// uses the least device memory. Replies when the image '
       'is drawn and cached on the device. The character stays visible until '
       'replaced or cleared with display.show_animation, and survives app '
@@ -125,7 +125,7 @@ Map<String, Object?> companionCommandSpecs({
       },
       'optional': <String, Object?>{},
     },
-    // Same handler as companion.set_status: Muses that learned the Pocket
+    // Same handler as companion.set_status: agents that learned the Pocket
     // command names keep working with the companion app.
     'pocket.set_status': {
       'description':
@@ -628,7 +628,7 @@ Map<String, Object?> companionCommandSpecs({
     'mqtt.publish': {
       'description':
           'Publish a message to the MQTT broker under the configured '
-          'topic prefix (default muse/). Absolute topics, wildcards and '
+          'topic prefix (default hermes/). Absolute topics, wildcards and '
           'escapes are refused. Needs MQTT enabled and set up in Settings.',
       'required': {
         'topic': stringParam(
@@ -686,7 +686,7 @@ Map<String, Object?> companionCommandSpecs({
           '(for example "maps" or "com.google.android.apps.maps"). '
           'A weak name that matches several apps returns those names '
           'instead of opening one. Turn on Screen control so this still '
-          'works while Muse Companion is in the background.',
+          'works while Hermes Companion is in the background.',
       'required': {'name': stringParam('Package name or app name.')},
       'optional': <String, Object?>{},
     },
@@ -772,7 +772,7 @@ Map<String, Object?> companionCommandSpecs({
     'phone.call': {
       'description':
           'Place a phone call. Works only after the user turns on '
-          '"Allow Muse to place calls" in Companion Settings.',
+          '"Allow Hermes to place calls" in Companion Settings.',
       'required': {'number': stringParam('Phone number.')},
       'optional': <String, Object?>{},
     },
@@ -780,7 +780,7 @@ Map<String, Object?> companionCommandSpecs({
       'description':
           'Open a text message addressed to number with the body filled in. '
           'Pass send=true to send it directly, which works only after the '
-          'user turns on "Allow Muse to send texts".',
+          'user turns on "Allow Hermes to send texts".',
       'required': {
         'number': stringParam('Destination phone number.'),
         'text': stringParam('Message body.'),
@@ -803,7 +803,7 @@ Map<String, Object?> companionCommandSpecs({
     'phone.notifications': {
       'description':
           'Read the notifications currently posted on the phone. The user '
-          'must enable notification access for Muse Companion.',
+          'must enable notification access for Hermes Companion.',
       'required': <String, Object?>{},
       'optional': <String, Object?>{},
     },
@@ -931,7 +931,7 @@ Map<String, Object?> companionCommandSpecs({
     'phone.screen': {
       'description':
           'Report whether the screen is on. action "wake" turns the screen '
-          'on and brings Muse Companion forward.',
+          'on and brings Hermes Companion forward.',
       'required': <String, Object?>{},
       'optional': {'action': stringParam('"status" (default) or "wake".')},
     },
@@ -1117,19 +1117,19 @@ Map<String, Object?> errorResult(String message) => {
 };
 
 /// Posts a chat turn, including camera frames and voice notes.
-typedef PostToMuse =
+typedef PostToHermes =
     Future<Map<String, Object?>> Function(
       String message,
       List<ChatAttachment> attachments,
     );
 
-/// Dispatches the Muse's `link.invoke` calls to the app.
+/// Dispatches the Hermes's `link.invoke` calls to the app.
 class CompanionExecutor {
   CompanionExecutor({
     required this.display,
     required this.health,
     this.phone,
-    this.postToMuse,
+    this.postToHermes,
     this.allowCalls,
     this.allowSendSms,
     this.cameraFacing,
@@ -1149,7 +1149,7 @@ class CompanionExecutor {
   final CompanionDisplay display;
   final CompanionHealth health;
   final PhoneActions? phone;
-  final PostToMuse? postToMuse;
+  final PostToHermes? postToHermes;
 
   /// User toggles. Calls and direct texts stay off until these return true.
   final bool Function()? allowCalls;
@@ -1998,7 +1998,7 @@ class CompanionExecutor {
     ChatAttachment attachment,
     String kind,
   ) async {
-    final post = postToMuse;
+    final post = postToHermes;
     if (post == null) {
       return errorResult('chat is not connected');
     }
@@ -2021,18 +2021,18 @@ class CompanionExecutor {
   }
 }
 
-/// The first message the companion sends its Muse after pairing.
+/// The first message the companion sends its Hermes after pairing.
 ///
 /// Mirrors the Pocket intro (`pocket_intro_request` in
 // `esp32/main/noise_control.cpp`), adapted to the full-color display.
 String companionIntroMessage() {
-  return 'Initialize Muse Companion as my companion display and phone. '
-      'Redraw your own Muse avatar and send it with '
+  return 'Initialize Hermes Companion as my companion display and phone. '
+      'Redraw your own Hermes avatar and send it with '
       'display.draw_url: a full-color PNG, JPEG, WebP or GIF, as sharp as '
       'you can make it. The phone fits that picture inside a fixed round '
       'stage. It blinks, looks around, '
       'and moves through idle, listening, thinking, speaking, boot, and '
-      'shutdown, the way a full-UI Muse board does. A short tap pets the '
+      'shutdown, the way a full-UI Hermes board does. A short tap pets the '
       'portrait. Holding it sends you a voice note, and the bezel fills for '
       'that hold. Do not send the '
       'default gadget character. A GLB URL still displays, but the pixel '
@@ -2054,7 +2054,7 @@ String companionIntroMessage() {
       'phone.press use it. '
       'Wi-Fi, Bluetooth, NFC, and airplane mode open the system panel. '
       'Each reply you write is shown as the caption under the '
-      'character, the way a Muse screen does, and spoken when the phone is '
+      'character, the way a Hermes screen does, and spoken when the phone is '
       'set to. If already set up, refresh the character and current status. '
       'Tell me if a command fails.';
 }

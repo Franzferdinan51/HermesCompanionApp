@@ -93,9 +93,9 @@ Future<void> main() async {
     try {
       final data = await rootBundle.load('assets/avatar/hermes.png');
       presentation.applyCharacter(data.buffer.asUint8List());
-      debugPrint('[muse] loaded Hermes avatar as default character');
+      debugPrint('[hermes] loaded Hermes avatar as default character');
     } catch (e) {
-      debugPrint('[muse] could not load default character: $e');
+      debugPrint('[hermes] could not load default character: $e');
     }
   }
 
@@ -109,7 +109,7 @@ Future<void> main() async {
   // The stop button, avatar-tap barge-in, and hold-to-talk interruption all
   // key off `presentation.pose == AvatarPose.speaking`. Drive the pose from
   // the TTS engine's actual state (PhoneBridge.speaking) instead of only
-  // the Muse reply pipeline, so local-AI `speak_text`, the `phone.speak`
+  // the Hermes reply pipeline, so local-AI `speak_text`, the `phone.speak`
   // command, the voice preview, and say-it-again all show the stop button
   // and respond to barge-in. Only transitions into/out of the speaking
   // pose; never clobbers listening/thinking/etc.
@@ -171,7 +171,7 @@ Future<void> main() async {
     display: display,
     health: health,
     phone: phone,
-    postToMuse: poster.send,
+    postToHermes: poster.send,
     allowCalls: () => presentation.settings.allowCalls,
     allowSendSms: () => presentation.settings.allowSendSms,
     cameraFacing: () => presentation.settings.cameraFacing,
@@ -317,7 +317,7 @@ Future<void> main() async {
       AgentStatusBus.instance.working(text);
     }
   });
-  // The on-screen Muse gadgets put the reply under the character while
+  // The on-screen Hermes gadgets put the reply under the character while
   // it streams, then speak a short form of it. The full text stays in chat.
   chat.onCaption = (text) {
     final caption = captionFromReply(text);
@@ -374,7 +374,7 @@ Future<void> main() async {
     if (image != null) {
       final host = Uri.tryParse(image)?.host;
       debugPrint(
-        '[muse] drawing character from chat'
+        '[hermes] drawing character from chat'
         '${host == null || host.isEmpty ? '' : ' ($host)'}',
       );
       unawaited(_drawChatCharacter(display, image));
@@ -398,7 +398,7 @@ Future<void> main() async {
   ActivityLog.instance.add(ActivityKind.system, 'App started');
 
   runApp(
-    MuseCompanionApp(
+    HermesCompanionApp(
       service: service,
       presentation: presentation,
       settings: settings,
@@ -408,19 +408,19 @@ Future<void> main() async {
   );
 }
 
-/// Download a portrait Muse put in a chat reply. The invoke channel is
+/// Download a portrait Hermes put in a chat reply. The invoke channel is
 /// not involved; [AppCompanionDisplay.drawImageFromUrl] is the same
 /// downloader `display.draw_url` uses.
 Future<void> _drawChatCharacter(AppCompanionDisplay display, String url) async {
   try {
     final result = await display.drawImageFromUrl(url);
     if (!result.isOk) {
-      debugPrint('[muse] chat character was not drawn: ${result.error}');
+      debugPrint('[hermes] chat character was not drawn: ${result.error}');
     } else {
-      debugPrint('[muse] chat character drawn');
+      debugPrint('[hermes] chat character drawn');
     }
   } catch (e) {
-    debugPrint('[muse] chat character was not drawn: $e');
+    debugPrint('[hermes] chat character was not drawn: $e');
   }
 }
 
@@ -517,7 +517,7 @@ Future<void> stopSpeaking(
 
 /// Lets the executor post a photo or voice note before the service exists.
 
-/// Automatically captures photos on a schedule and posts them to the Muse
+/// Automatically captures photos on a schedule and posts them to the Hermes
 /// chat. Works without device.invoke - the app pushes photos itself via
 /// sendChat. Controlled by CompanionSettings.autoCaptureEnabled and
 /// autoCaptureIntervalMinutes.
@@ -543,7 +543,7 @@ class _AutoCaptureScheduler {
     if (!s.autoCaptureEnabled) return;
     final minutes = s.autoCaptureIntervalMinutes;
     _timer = Timer.periodic(Duration(minutes: minutes), (_) => _capture());
-    debugPrint('[muse] auto-capture every $minutes minutes');
+    debugPrint('[hermes] auto-capture every $minutes minutes');
   }
 
   void dispose() {
@@ -572,9 +572,9 @@ class _AutoCaptureScheduler {
           bytes: jpeg,
         ),
       ]);
-      debugPrint('[muse] auto-capture posted');
+      debugPrint('[hermes] auto-capture posted');
     } catch (e) {
-      debugPrint('[muse] auto-capture failed: $e');
+      debugPrint('[hermes] auto-capture failed: $e');
     }
   }
 
@@ -598,7 +598,7 @@ class _ChatPoster {
   }
 }
 
-/// Physical pixels of the primary view; the Muse sizes art from this.
+/// Physical pixels of the primary view; the Hermes sizes art from this.
 ({int width, int height}) _screenSize() {
   try {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
@@ -639,8 +639,8 @@ class _DisplayListener implements CompanionDisplayListener {
       _presentation.applySettings(settings);
 }
 
-class MuseCompanionApp extends StatefulWidget {
-  const MuseCompanionApp({
+class HermesCompanionApp extends StatefulWidget {
+  const HermesCompanionApp({
     super.key,
     required this.service,
     required this.presentation,
@@ -656,10 +656,10 @@ class MuseCompanionApp extends StatefulWidget {
   final PhoneBridge phone;
 
   @override
-  State<MuseCompanionApp> createState() => _MuseCompanionAppState();
+  State<HermesCompanionApp> createState() => _HermesCompanionAppState();
 }
 
-class _MuseCompanionAppState extends State<MuseCompanionApp>
+class _HermesCompanionAppState extends State<HermesCompanionApp>
     with WidgetsBindingObserver {
   Timer? _healthTimer;
   StreamSubscription<ConnectionState>? _linkSub;
@@ -737,7 +737,7 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild the theme whenever settings change (user or Muse).
+    // Rebuild the theme whenever settings change (user or Hermes).
     return StreamBuilder<void>(
       stream: widget.presentation.stream,
       builder: (context, _) => AppScope(

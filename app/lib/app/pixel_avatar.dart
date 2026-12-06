@@ -1,13 +1,13 @@
 // Motion and sampling for the companion's pixel avatar.
 //
-// The Waveshare screen draws Muse on a 64x64 grid (esp32/avatar/muse_pixel.c
+// The Waveshare screen draws the character on a 64x64 grid (esp32/avatar/muse_pixel.c
 // and esp32/components/muse/muse_ui.c): nearest-neighbour scale with a faint
 // cell edge, a per-mode accent, a blink clock, dotted rings, thought dots,
 // and a centred listening meter. This file ports those numbers.
 //
 // It does not draw the firmware's default character. That art is Meta's,
 // and the gadget recipe says the Apache license does not grant it. The
-// phone pixelates the picture Muse sends of itself. Until that picture
+// phone pixelates the picture Hermes sends of itself. Until that picture
 // arrives, the screen shows an original round face, not the stock hood.
 
 import 'dart:math' as math;
@@ -77,7 +77,7 @@ String avatarStateLabel(AvatarPose pose) {
 
 /// Face word above the portrait.
 ///
-/// Idle follows the Muse link the way `idle_name` in muse_ui.c follows
+/// Idle follows the Hermes link the way `idle_name` in muse_ui.c follows
 /// Wi-Fi: connecting, reconnecting, or READY. Other poses keep
 /// [avatarStateLabel]. That helper still returns READY for a plain idle
 /// pose, which the tests lock.

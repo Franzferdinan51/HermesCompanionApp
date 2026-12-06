@@ -1,7 +1,7 @@
 // Pairing wizard (Hermes flow, stage 2): enter the Hermes gateway
 // host/port, connect, show the pairing code the gateway issues big, wait
 // for approval on the Hermes host (`hermes gadget pair` / approve the
-// code), then show the paired state. No BLE, no Muse account, no SDK
+// code), then show the paired state. No BLE, no Hermes account, no SDK
 // token.
 
 import 'dart:async';

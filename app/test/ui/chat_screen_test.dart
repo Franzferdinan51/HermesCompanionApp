@@ -62,13 +62,13 @@ void main() {
     // Fresh service is unpaired: the banner says so and the empty hint
     // explains the history.
     expect(find.textContaining('Not paired'), findsOneWidget);
-    expect(find.text('Message Muse'), findsOneWidget);
+    expect(find.text('Message Hermes'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'hello muse');
+    await tester.enterText(find.byType(TextField), 'hello hermes');
     await tester.tap(find.byTooltip('Send'));
     await tester.pumpAndSettle();
 
-    expect(find.text('hello muse'), findsOneWidget);
+    expect(find.text('hello hermes'), findsOneWidget);
     expect(find.textContaining('not connected'), findsNothing);
     expect(chat.messages.single.status, ChatStatus.queued);
     expect(chat.messages.single.error, isNotEmpty);

@@ -14,7 +14,8 @@
 //
 // Captions for the companion screen.
 //
-// The ESP32 Muse gadgets (Waveshare, AiPi, StickS3, Pocket) show the
+// The ESP32 hardware gadgets this UI was ported from (Waveshare, AiPi,
+// StickS3, Pocket) show the
 // reply under the character and speak a short form of it. These helpers
 // turn a chat reply or an activity code into that line. They do not
 // touch the network or the display.
@@ -27,7 +28,7 @@ const int captionLimit = 240;
 /// How much of a reply is read aloud. The full text stays in the chat.
 const int spokenLimit = 500;
 
-/// Plain caption from a Muse reply, with markdown removed.
+/// Plain caption from a Hermes reply, with markdown removed.
 String captionFromReply(String text) => _clip(_clean(text), captionLimit);
 
 /// What the speaker should say. Same cleaning, a little more room.

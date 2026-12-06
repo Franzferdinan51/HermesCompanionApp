@@ -15,7 +15,7 @@
 // Android phone controls behind the gadget commands. The channel is a
 // no-op on desktop tests: missing plugins become a clear error instead
 // of a crash. Permissions are requested here so both the chat screen
-// and a Muse `link.invoke` ask the user the same way.
+// and a Hermes `link.invoke` ask the user the same way.
 
 import 'dart:io';
 
@@ -26,7 +26,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../src/gadget/phone_actions.dart';
 import 'openrouter_tts.dart';
 
-const MethodChannel _phoneChannel = MethodChannel('dev.musecompanion/phone');
+const MethodChannel _phoneChannel = MethodChannel('dev.hermescompanion/phone');
 
 /// One installed text-to-speech voice. [name] is the engine id that is
 /// stored in settings. Empty is not used here; automatic is a separate choice.
@@ -99,7 +99,7 @@ class PhoneBridge implements PhoneActions {
 
   /// Whether the native TTS engine is currently speaking. This is the
   /// single source of truth for the stop button, avatar-tap barge-in, and
-  /// hold-to-talk interruption: EVERY speech path (Muse replies, local-AI
+  /// hold-to-talk interruption: EVERY speech path (Hermes replies, local-AI
   /// `speak_text`, the `phone.speak` command, the voice preview, and
   /// say-it-again) funnels through [speak]/[stopSpeak] here. Static because
   /// the native engine is a process singleton.
@@ -264,7 +264,7 @@ class PhoneBridge implements PhoneActions {
     await _call<void>('stopSpeak');
   }
 
-  /// Remember [name] for every later speak, including Muse `phone.speak`.
+  /// Remember [name] for every later speak, including Hermes `phone.speak`.
   /// Empty selects the clearest voice. Failures are ignored so a desktop
   /// test or a cold engine still starts.
   Future<void> applySpeechVoice(String name) async {

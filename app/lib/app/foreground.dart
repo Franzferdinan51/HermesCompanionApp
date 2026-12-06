@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Android foreground service keep-alive for the Muse link.
+// Android foreground service keep-alive for the Hermes link.
 //
 // The link loop runs in the main isolate; without a foreground service
 // Android may kill the process minutes after the app leaves the screen,
@@ -76,8 +76,8 @@ void initLinkService() {
   try {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'muse_link',
-        channelName: 'Muse link',
+        channelId: 'hermes_link',
+        channelName: 'Hermes link',
         channelDescription:
             'Keeps the companion connected while the app is in the background.',
         channelImportance: NotificationChannelImportance.LOW,
@@ -125,7 +125,7 @@ Future<bool> startLinkService(String notificationText) async {
     final result = await FlutterForegroundTask.startService(
       serviceId: _linkServiceId,
       serviceTypes: [ForegroundServiceTypes.connectedDevice],
-      notificationTitle: 'Muse Companion',
+      notificationTitle: 'Hermes Companion',
       notificationText: notificationText,
       notificationButtons: const [
         NotificationButton(id: _stopButtonId, text: 'Stop'),
@@ -179,7 +179,7 @@ String linkNotificationText(
     String state, String detail, String? agentName) {
   switch (state) {
     case 'connected':
-      final who = agentName?.isNotEmpty == true ? agentName! : 'your Muse';
+      final who = agentName?.isNotEmpty == true ? agentName! : 'your Hermes';
       return 'Connected to $who';
     case 'connecting':
       return detail.isEmpty ? 'Connecting…' : detail;
@@ -190,7 +190,7 @@ String linkNotificationText(
     case 'stopped':
       return 'Link stopped';
     default:
-      return detail.isEmpty ? 'Muse Companion' : detail;
+      return detail.isEmpty ? 'Hermes Companion' : detail;
   }
 }
 

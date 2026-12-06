@@ -13,9 +13,9 @@
 // melspec -> embedding -> classifier; scores above threshold fire detection.
 //
 // Bundled model: "hey_jarvis" (closest openWakeWord pre-trained model to a
-// "hey X" pattern; openWakeWord has NO "hey muse" model as of 2026-10-04).
-// Duckets wants "Hey Muse" — the UI labels this honestly as a stand-in until
-// a custom model is trained. To train a true "hey muse" model, see
+// "hey X" pattern; openWakeWord has NO "hey hermes" model as of 2026-10-04).
+// Duckets wants "Hey Hermes" — the UI labels this honestly as a stand-in until
+// a custom model is trained. To train a true "hey hermes" model, see
 // https://github.com/dscripka/openWakeWord#training-new-models — it's all
 // local Python, no account needed.
 //
@@ -35,11 +35,11 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 /// Display label for the bundled keyword. Honest: this is what the model
 /// actually listens for.
 /// Display label. Honest: the bundled model listens for "Hey Jarvis";
-/// a true "Hey Muse" model needs training (see README). Duckets' call.
+/// a true "Hey Hermes" model needs training (see README). Duckets' call.
 const wakeWordLabel = 'Hey Jarvis';
 
 /// Full UI label with the pending-model note.
-const wakeWordUiLabel = 'Hey Jarvis (Hey Muse model pending)';
+const wakeWordUiLabel = 'Hey Jarvis (Hey Hermes model pending)';
 
 /// Asset paths for the three openWakeWord TFLite models.
 const _melspecAsset = 'assets/wake_word/melspectrogram.tflite';
@@ -237,7 +237,7 @@ class WakeWordService {
   final Future<void> Function() onDetected;
 
   static const _audioChannel =
-      EventChannel('dev.musecompanion.muse_companion/wake_word_audio');
+      EventChannel('dev.hermescompanion.hermes_companion/wake_word_audio');
 
   final OpenWakeWordEngine _engine = OpenWakeWordEngine();
   StreamSubscription<Uint8List>? _audioSub;

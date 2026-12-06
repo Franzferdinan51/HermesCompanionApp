@@ -14,7 +14,7 @@
 //
 // What the companion can do on the phone itself. The Android bridge
 // implements this; tests use a fake. Capture and recording return bytes
-// so the executor can post them into the Muse chat, which is how the
+// so the executor can post them into the Hermes chat, which is how the
 // model actually sees and hears.
 
 import 'dart:typed_data';

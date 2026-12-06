@@ -53,7 +53,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    expect(find.text('Muse'), findsOneWidget);
+    expect(find.text('Hermes'), findsOneWidget);
     expect(find.text('Waiting for character'), findsOneWidget);
     expect(find.text('Not paired'), findsOneWidget);
 

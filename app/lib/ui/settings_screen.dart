@@ -16,7 +16,7 @@
 // facing, permission grants, and the opt-in gates for real calls and texts.
 // Values load from SettingsStore on entry and are persisted (and pushed to
 // the presentation state) as the user changes them. Theme, keep-screen-on
-// and spoken replies are also writable by the Muse through
+// and spoken replies are also writable by the Hermes through
 // `companion.set_display`. Calls, texts, the saved camera, speech volume,
 // the spoken voice, and Screen control are not: only this screen, or the
 // system Accessibility page it opens, can change those.
@@ -48,7 +48,7 @@ import '../app/approval_service.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.onSendChat, this.onBack});
 
-  /// Callback to post a message to the Muse chat.
+  /// Callback to post a message to the Hermes chat.
   final Future<Map<String, Object?>> Function(String, List<ChatAttachment>)?
       onSendChat;
 
@@ -840,7 +840,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const Icon(Icons.record_voice_over_outlined),
                 const SizedBox(width: 12),
                 const Expanded(
-                  child: Text('Read Muse replies aloud on this phone'),
+                  child: Text('Read Hermes replies aloud on this phone'),
                 ),
                 Switch(
                   value: _settings.speakReplies,
@@ -857,7 +857,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'How loud spoken replies are. Same idea as the volume dial on a Muse voice gadget.',
+                  'How loud spoken replies are. Same idea as the volume dial on a Hermes voice gadget.',
                 ),
                 Row(
                   children: [
@@ -890,7 +890,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Spoken replies use the clearest voice on this phone. Pick one to hear a sample. Muse cannot change this.',
+                  'Spoken replies use the clearest voice on this phone. Pick one to hear a sample. Hermes cannot change this.',
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1193,7 +1193,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'The camera button and vision.capture use this camera unless Muse names the other one.',
+                  'The camera button and vision.capture use this camera unless Hermes names the other one.',
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
@@ -1223,7 +1223,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'USB devices plugged in over OTG. Muse can browse flash '
+                  'USB devices plugged in over OTG. Hermes can browse flash '
                   'drives and talk to serial devices. Turn either off to '
                   'block those commands.',
                 ),
@@ -1260,7 +1260,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Smart-home integrations for Muse: Home Assistant '
+                  'Smart-home integrations for Hermes: Home Assistant '
                   'states and services, MQTT publishes. Both strictly '
                   'opt-in. Tokens and passwords stay in encrypted '
                   'storage — commands can never read or change them.',
@@ -1380,7 +1380,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     autocorrect: false,
                     decoration: const InputDecoration(
                       labelText: 'Topic prefix',
-                      hintText: 'muse/',
+                      hintText: 'hermes/',
                       helperText:
                           'Agent publishes stay under this prefix.',
                     ),
@@ -1430,7 +1430,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Automatically take photos and post them to the Muse chat. '
+                  'Automatically take photos and post them to the Hermes chat. '
                   'Works without remote commands.',
                 ),
                 const SizedBox(height: 12),
@@ -1501,7 +1501,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'This is how Muse uses the phone the way computer use works on a desktop. It can see the screen, take a screenshot, tap, swipe, type, and open apps while Companion is in the background. You turn it on yourself in system Accessibility settings. It does not run a shell. If the switch is greyed out, open this app in system settings, allow restricted settings, then turn Screen control on.',
+                  'This is how Hermes uses the phone the way computer use works on a desktop. It can see the screen, take a screenshot, tap, swipe, type, and open apps while Companion is in the background. You turn it on yourself in system Accessibility settings. It does not run a shell. If the switch is greyed out, open this app in system settings, allow restricted settings, then turn Screen control on.',
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -1521,7 +1521,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Muse can use this phone: camera, microphone, volume, ringer, brightness, rotation, flashlight, vibration, alarms, timers, media keys, launchable apps, the clipboard, the share sheet, contacts, calendar, location, and notifications you allow. Seeing the screen, tapping, and typing need Screen control above. Wi-Fi, Bluetooth, NFC, and airplane mode open the system panel. Android does not let an app flip those radios itself. Placing a call or sending a text stays off until you turn it on.',
+                  'Hermes can use this phone: camera, microphone, volume, ringer, brightness, rotation, flashlight, vibration, alarms, timers, media keys, launchable apps, the clipboard, the share sheet, contacts, calendar, location, and notifications you allow. Seeing the screen, tapping, and typing need Screen control above. Wi-Fi, Bluetooth, NFC, and airplane mode open the system panel. Android does not let an app flip those radios itself. Placing a call or sending a text stays off until you turn it on.',
                 ),
                 const SizedBox(height: 8),
                 if (_grants.isNotEmpty)
@@ -1590,13 +1590,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Allow Muse to place calls'),
+                  title: const Text('Allow Hermes to place calls'),
                   value: _settings.allowCalls,
                   onChanged: (v) => _commit(_settings.copyWith(allowCalls: v)),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Allow Muse to send texts'),
+                  title: const Text('Allow Hermes to send texts'),
                   value: _settings.allowSendSms,
                   onChanged: (v) =>
                       _commit(_settings.copyWith(allowSendSms: v)),

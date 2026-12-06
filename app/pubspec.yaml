@@ -2,7 +2,7 @@ name: hermes_companion
 description: "Hermes Companion - a full-color Hermes gadget companion app for Android, built on the Hermes Gadget SDK."
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.11.1
@@ -11,30 +11,29 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # Gadget protocol crypto: X25519, AES-GCM, SHA-256/HMAC/HKDF, ECDH P-256.
-  cryptography: ^2.7.0
-  # REST calls (device API) and character-image downloads.
+  # REST calls and character-image downloads.
   http: ^1.3.0
-  # Encrypted on-device storage for SDK/device tokens and identity.
+  # Encrypted on-device storage for the gadget device key and secrets.
   flutter_secure_storage: ^9.2.2
   # Plain settings (theme, display prefs, non-secret state).
   shared_preferences: ^2.3.3
   # Image/character cache directory.
   path_provider: ^2.1.5
-  # Runtime permission requests (Bluetooth, notifications).
+  # Runtime permission requests (microphone, camera, notifications).
   permission_handler: 11.4.0
   # On-device wake word detection (openWakeWord TFLite models).
   tflite_flutter: ^0.12.1
   # Battery level for the device.health command.
   battery_plus: ^6.2.1
   cupertino_icons: ^1.0.8
+  # SHA-256/HMAC for the Hermes gadget handshake and identity.
   crypto: ^3.0.7
   device_info_plus: ^12.4.0
   connectivity_plus: ^7.3.1
   wakelock_plus: ^1.5.2
   package_info_plus: ^9.0.1
   flutter_foreground_task: ^10.0.0
-  # 3D avatar rendering (GLB models from the Muse).
+  # 3D avatar rendering (GLB models sent by Hermes).
   model_viewer_plus: ^1.10.0
   # Motion/magnetic-field sensors for sensors.read.
   sensors_plus: ^6.1.0

@@ -28,11 +28,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'approval_service.dart';
 import 'model.dart';
 
-const String _settingsPrefix = 'muse_settings_';
-const String _statusKey = 'muse_last_status';
-const String _introKey = 'muse_intro_sent';
+// Stage 4 rename: pre-port builds stored settings under 'muse_' keys.
+// The Hermes app resets cleanly — the old keys are abandoned, not
+// migrated (no shipped Hermes build ever wrote them; 0.2.0 is the
+// first release line).
+const String _settingsPrefix = 'hermes_settings_';
+const String _statusKey = 'hermes_last_status';
+const String _introKey = 'hermes_intro_sent';
 
-const String _openRouterKeyKey = 'muse_openrouter_api_key';
+const String _openRouterKeyKey = 'hermes_openrouter_api_key';
 
 /// OpenRouter API key for cloud TTS, kept in encrypted storage.
 ///
@@ -51,8 +55,8 @@ class OpenRouterKeyStore {
   Future<void> delete() => _storage.delete(key: _openRouterKeyKey);
 }
 
-const String _homeAssistantTokenKey = 'muse_home_assistant_token';
-const String _mqttPasswordKey = 'muse_mqtt_password';
+const String _homeAssistantTokenKey = 'hermes_home_assistant_token';
+const String _mqttPasswordKey = 'hermes_mqtt_password';
 
 /// Home-integration secrets: the Home Assistant long-lived token and the
 /// MQTT password. Like the OpenRouter key, these live ONLY in encrypted
@@ -281,7 +285,7 @@ class SettingsStore {
     await _prefs.setString(_statusKey, text);
   }
 
-  /// Whether the one-time setup message was already accepted by Muse.
+  /// Whether the one-time setup message was already accepted by Hermes.
   ///
   /// Opening the app starts a new process. Without this, every launch
   /// posts the initialize message again.
@@ -296,7 +300,7 @@ class SettingsStore {
   AlwaysAllowStore approvalAllowances() => SharedPrefsAlwaysAllowStore(_prefs);
 }
 
-const String _alwaysAllowedToolsKey = 'muse_always_allowed_tools';
+const String _alwaysAllowedToolsKey = 'hermes_always_allowed_tools';
 
 /// Persists "always allow" approval decisions (tool name set) in
 /// SharedPreferences. Tool names are non-secret preferences, not secrets:
