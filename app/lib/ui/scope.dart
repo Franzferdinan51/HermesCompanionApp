@@ -23,7 +23,7 @@ import '../app/chat.dart';
 import '../app/model.dart';
 import '../app/phone_bridge.dart';
 import '../app/storage.dart';
-import 'package:muse_companion/src/gadget/service.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
 
 class AppScope extends InheritedWidget {
   const AppScope({

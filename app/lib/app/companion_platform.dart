@@ -29,7 +29,7 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:http/http.dart' as http;
-import 'package:muse_companion/src/gadget/commands.dart';
+import 'package:hermes_companion/src/gadget/commands.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'model.dart';
@@ -100,7 +100,7 @@ class AppCompanionDisplay implements CompanionDisplay {
       // GLB 3D models are not images: pass them through to the 3D
       // viewer instead of decoding them. Same bytes-in pipeline, no
       // format restriction — .glb URLs work like image URLs.
-      return _drawBytes(bytes, fromCache: fromCache);
+      return await _drawBytes(bytes, fromCache: fromCache);
     } finally {
       if (owned) client.close();
     }
@@ -177,8 +177,10 @@ class AppCompanionDisplay implements CompanionDisplay {
           keepScreenOn: keepScreenOn,
           speakReplies: speakReplies,
         );
-    await _settings.saveSettings(next);
+    // In-memory first (see _commit in settings_screen.dart): onSettings updates
+    // presentation before saveSettings notifies settings listeners.
     listener.onSettings(next);
+    await _settings.saveSettings(next);
     return {
       'theme': next.theme,
       'keep_screen_on': next.keepScreenOn,

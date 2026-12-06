@@ -24,7 +24,7 @@ import '../app/model.dart';
 import '../app/phone_bridge.dart';
 import '../app/pixel_avatar.dart';
 import '../src/gadget/service.dart';
-import 'muse_theme.dart';
+import 'hermes_theme.dart';
 import 'pixel_stage.dart';
 import 'scope.dart';
 
@@ -98,7 +98,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final name = presentation.name ?? service.agentName ?? 'Muse';
     final connection = presentation.connection ?? service.connectionState;
     final log = service.linkLog.reversed.take(12).toList();
-    return MusePage(
+    return HermesPage(
       appBar: AppBar(title: const Text('Dashboard')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -107,14 +107,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             name,
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
-              color: museMist,
+              color: hermesMist,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 12),
           Center(child: _Preview(presentation: presentation)),
           const SizedBox(height: 12),
-          MuseBubble(
+          HermesBubble(
             child: Text(
               presentation.statusText.isEmpty
                   ? 'No caption yet'
@@ -124,7 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          MuseBubble(
+          HermesBubble(
             child: Column(
               children: [
                 _Row('Link', connectionStatusLabel(connection)),
@@ -142,7 +142,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          MuseBubble(
+          HermesBubble(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -165,7 +165,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          MuseBubble(
+          HermesBubble(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -198,7 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          MuseBubble(
+          HermesBubble(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -14,18 +14,21 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/app/ble_peripheral.dart';
-import 'package:muse_companion/app/chat.dart';
-import 'package:muse_companion/app/model.dart';
-import 'package:muse_companion/app/storage.dart';
-import 'package:muse_companion/src/gadget/identity.dart';
-import 'package:muse_companion/src/gadget/service.dart';
-import 'package:muse_companion/ui/chat_screen.dart';
-import 'package:muse_companion/ui/scope.dart';
+import 'package:hermes_companion/app/ble_peripheral.dart';
+import 'package:hermes_companion/app/chat.dart';
+import 'package:hermes_companion/app/model.dart';
+import 'package:hermes_companion/app/storage.dart';
+import 'package:hermes_companion/src/gadget/identity.dart';
+import 'package:hermes_companion/src/gadget/service.dart';
+import 'package:hermes_companion/ui/chat_screen.dart';
+import 'package:hermes_companion/ui/scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('offline send records the service error inline',
+  // 2026-10-04: offline sends now go to the persisted outbox with
+  // ChatStatus.queued (auto-flushed on reconnect) instead of staying
+  // ChatStatus.failed with "not connected" inline.
+  testWidgets('offline send queues the message in the outbox',
       (tester) async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
@@ -75,7 +78,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('hello muse'), findsOneWidget);
-    expect(find.textContaining('not connected'), findsOneWidget);
-    expect(chat.messages.single.status, ChatStatus.failed);
+    expect(find.textContaining('not connected'), findsNothing);
+    expect(chat.messages.single.status, ChatStatus.queued);
+    expect(chat.messages.single.error, isNotEmpty);
   });
 }

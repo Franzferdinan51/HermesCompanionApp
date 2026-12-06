@@ -18,7 +18,7 @@
 // the shipped validation/dispatch code, not a re-implementation of it.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/src/gadget/commands.dart';
+import 'package:hermes_companion/src/gadget/commands.dart';
 
 import '_stubs.dart';
 

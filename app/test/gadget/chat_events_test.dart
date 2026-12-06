@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muse_companion/src/gadget/chat_events.dart';
+import 'package:hermes_companion/src/gadget/chat_events.dart';
 
 void main() {
   test('a voice note sends as text with audio attachment', () {
