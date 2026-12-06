@@ -70,7 +70,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _unpairing = false;
   bool? _serviceRunning;
   bool _serviceBusy = false;
-  bool? _sdkSet;
   bool _grantsArmed = false;
   Map<String, Object?> _grants = const {};
   List<SpeechVoice> _voices = const [];
@@ -170,16 +169,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     });
     _refreshServiceState();
     _refreshWakeStatus();
-    scope.sdkTokens
-        .load()
-        .then((saved) {
-          if (mounted) {
-            setState(() => _sdkSet = saved != null && saved.isNotEmpty);
-          }
-        })
-        .catchError((_) {
-          if (mounted) setState(() => _sdkSet = false);
-        });
     if (!_grantsArmed) {
       _grantsArmed = true;
       _refreshGrants();
@@ -298,72 +287,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     try {
       await save(result);
     } catch (_) {}
-  }
-
-  Future<void> _editSdkToken() async {
-    final scope = AppScope.of(context);
-    String initial = '';
-    try {
-      initial = await scope.sdkTokens.load() ?? '';
-    } catch (_) {
-      initial = '';
-    }
-    if (!mounted) return;
-    final controller = TextEditingController(text: initial);
-    final result = await showDialog<String?>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('SDK token'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Optional. From gadgets.muse.ai — reported on token refresh '
-              'for developer gadget features. Empty clears it.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'SDK token',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (result == null || !mounted) return;
-    try {
-      if (result.isEmpty) {
-        await scope.sdkTokens.delete();
-      } else {
-        await scope.sdkTokens.save(result);
-      }
-      scope.service.setSdkToken(result.isEmpty ? null : result);
-      scope.service.wake();
-      setState(() => _sdkSet = result.isNotEmpty);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save the SDK token.')),
-      );
-    }
   }
 
   Future<void> _toggleService() async {
@@ -698,8 +621,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       builder: (context) => AlertDialog(
         title: const Text('Unpair this companion?'),
         content: const Text(
-          'The saved credentials are deleted and the connection drops. '
-          'The device identity is kept, so re-pairing advertises the same name.',
+          'The device credential is deleted and the connection drops. '
+          'Re-pairing enrolls a new device identity that Hermes must approve again.',
         ),
         actions: [
           TextButton(
@@ -743,32 +666,6 @@ class _SettingsScreenState extends State<SettingsScreen>
             connection: _connection,
             unpairing: _unpairing,
             onUnpair: _unpair,
-          ),
-          const SizedBox(height: 16),
-          _SettingCard(
-            title: 'SDK token',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.key_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _sdkSet == null
-                        ? 'Checking…'
-                        : _sdkSet == true
-                        ? 'Set — reported on token refresh.'
-                        : 'Not set — pairing works without it.',
-                  ),
-                ),
-                FilledButton.tonal(
-                  onPressed: _editSdkToken,
-                  child: Text(_sdkSet == true ? 'Edit' : 'Set'),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 16),
           _SettingCard(
@@ -1924,26 +1821,30 @@ class _PairingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ble = AppScope.of(context).ble;
+    final service = AppScope.of(context).service;
     final paired =
         connection != ConnectionState.unpaired &&
         connection != ConnectionState.stopped;
     return _SettingCard(
-      title: 'Pairing',
+      title: 'Hermes link',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.bluetooth, color: theme.colorScheme.primary),
+              Icon(Icons.link_outlined, color: theme.colorScheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(ble.deviceName, style: theme.textTheme.titleSmall),
                     Text(
-                      ble.nodeId,
+                      service.deviceName,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      'Gateway ${service.gatewayAddress}'
+                      '${service.deviceId == null ? '' : ' · ${service.deviceId}'}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),
@@ -1982,8 +1883,8 @@ class _PairingCard extends StatelessWidget {
                     builder: (_) => const PairingScreen(),
                   ),
                 ),
-                icon: const Icon(Icons.bluetooth_searching, size: 18),
-                label: Text(paired ? 'Re-pair' : 'Pair a Muse'),
+                icon: const Icon(Icons.link, size: 18),
+                label: Text(paired ? 'Re-pair' : 'Pair with Hermes'),
               ),
               const SizedBox(width: 12),
               if (paired)

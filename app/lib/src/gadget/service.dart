@@ -1,198 +1,123 @@
-// Copyright (c) Meta Platforms, Inc. and affiliates.
+// Hermes-backed connection service (stage 2 of the Hermes Companion port).
 //
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
+// Replaces the Muse link stack: [GadgetService] now drives the stage-1
+// [HermesGadgetClient] (WebSocket gadget protocol v1: device-key
+// enrollment, HMAC auth, pairing codes, streaming chat, heartbeat +
+// reconnect) and exposes the surface the app UI already consumes —
+// connection state, chat events translated into the app's [ChatEvent]
+// shape, display cards, notices, working status, and the link log /
+// command counters for Dashboard and Diagnostics.
 //
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-// Dart port of the Muse Gadget SDK connection loop
-// (linux/src/musegadget/service.py), adapted to the companion app.
-//
-// Keep a paired device connected to its Muse. Each round fetches the
-// leased VMs with the device token (which also yields a fresh per-VM
-// bearer), connects to the default VM and serves commands until the
-// connection ends. Failures back off exponentially. A session that stayed
-// up for a while resets the backoff. The device token is rotated before
-// it expires, and immediately if the API rejects it.
+// Device actions arriving from the gateway ([HermesActionMessage]) are
+// dispatched to the app's [RunCommand] (the CompanionExecutor over
+// commands.dart / phone_actions.dart) and answered with
+// [HermesGadgetClient.sendActionResult]. Advertising the action catalogue
+// in hello and the approval/voice flows land in stage 3.
 
 import 'dart:async';
-import 'dart:math';
 
-import 'package:http/http.dart' as http;
-
-import 'chat_events.dart';
-import 'commands.dart';
-import 'identity.dart';
-import 'link_client.dart';
-import 'muse_api.dart';
 import '../../app/activity_log.dart';
+import 'chat_events.dart';
+import 'hermes/hermes_client.dart';
+import 'hermes/hermes_messages.dart';
+import 'hermes/hermes_protocol.dart';
+import 'hermes/hermes_store.dart';
 
-const String defaultNoiseHost = 'hatch.metaaivm.com';
-const double backoffBaseS = 2.0;
-const double backoffMaxS = 60.0;
-const double authBackoffMinS = 15.0;
-const double healthySessionS = 30.0;
-const double unpairedPollS = 30.0;
+export 'hermes/hermes_client.dart' show HermesConnectionState;
+export 'hermes/hermes_messages.dart' show HermesPairingMessage;
+export 'hermes/hermes_store.dart'
+    show HermesCredentialStore, MemoryHermesCredentialStore, SecureHermesCredentialStore;
 
-/// Device access tokens live about 4 hours; rotate at 3.
-const double tokenRefreshAgeS = 3 * 3600;
-const double tokenRetryS = 300;
-
-/// UI-facing connection state.
-enum ConnectionState {
-  /// No pairing saved.
-  unpaired,
-
-  /// Working towards a session (fetching VMs, handshaking, registering).
-  connecting,
-
-  /// Registered with the Muse and serving commands.
-  connected,
-
-  /// Between attempts; [GadgetService.statusDetail] says when/why.
-  waiting,
-
-  /// Stopped by the user.
-  stopped,
-}
-
-/// Persists the pairing record; implemented with secure storage in the app.
-abstract class PairingStore {
-  Future<Map<String, Object?>?> load();
-  Future<void> save(Map<String, Object?> pairing);
-  Future<void> delete();
-}
-
-/// In-memory store for tests and previews.
-class MemoryPairingStore implements PairingStore {
-  Map<String, Object?>? _pairing;
-
-  @override
-  Future<Map<String, Object?>?> load() async => _pairing == null
-      ? null
-      : Map<String, Object?>.from(_pairing!);
-
-  @override
-  Future<void> save(Map<String, Object?> pairing) async {
-    _pairing = Map<String, Object?>.from(pairing);
-  }
-
-  @override
-  Future<void> delete() async {
-    _pairing = null;
-  }
-}
-
-class Backoff {
-  int failures = 0;
-  double floor = 0;
-
-  double nextDelay() {
-    var delay = backoffBaseS * (1 << failures);
-    if (delay > backoffMaxS) delay = backoffMaxS;
-    failures += 1;
-    // +/-20% jitter so retries don't hammer in lockstep.
-    delay *= 0.8 + 0.4 * _random.nextDouble();
-    return delay > floor ? delay : floor;
-  }
-
-  void reset() {
-    failures = 0;
-    floor = 0;
-  }
-}
-
-final Random _random = Random();
+/// Runs one phone command and returns its result map (`ok` plus payload).
+typedef RunCommand =
+    Future<Map<String, Object?>> Function(
+      String command,
+      Map<String, Object?> params,
+      int? timeoutMs,
+    );
 
 typedef ServiceLogger = void Function(String message);
 
 void _nullLogger(String message) {}
 
+/// UI-facing connection state.
+enum ConnectionState {
+  unpaired,
+  connecting,
+  connected,
+  waiting,
+  stopped,
+}
+
+/// A card overlay pushed by the server (`display` message).
+class DisplayCard {
+  const DisplayCard({required this.title, required this.body, required this.ttl});
+
+  final String title;
+  final String body;
+  final Duration ttl;
+}
+
 class GadgetService {
   GadgetService({
-    required Identity identity,
     required Map<String, Object?> commands,
     required RunCommand runCommand,
-    required PairingStore pairingStore,
     required String version,
-    String? sdkToken,
-    String displayName = 'Muse Companion',
-    LinkConnector? connect,
-    http.Client? httpClient,
+    String deviceName = 'Hermes Companion',
+    String host = hermesGadgetDefaultHost,
+    int port = hermesGadgetDefaultPort,
+    HermesGadgetClient? client,
+    HermesCredentialStore? credentialStore,
+    HermesSocketConnector? socketConnector,
     ServiceLogger logger = _nullLogger,
-    this.onCharacterUrl,
-    bool introSent = false,
-    this.persistIntro,
-  })  : _identity = identity,
-        _commands = commands,
-        _runCommand = runCommand,
-        _pairingStore = pairingStore,
-        _version = version,
-        _sdkToken = sdkToken,
-        _displayName = displayName,
-        _connect = connect,
-        _httpClient = httpClient,
-        _logger = logger,
-        _introSent = introSent;
+  }) : _commands = commands,
+       _runCommand = runCommand,
+       _version = version,
+       _deviceName = deviceName,
+       _host = host,
+       _port = port,
+       _injectedClient = client,
+       _credentialStore = credentialStore,
+       _socketConnector = socketConnector,
+       _logger = logger;
 
-  final Identity _identity;
   final Map<String, Object?> _commands;
   final RunCommand _runCommand;
-  final PairingStore _pairingStore;
   final String _version;
-  String? _sdkToken;
-  final String _displayName;
-  final LinkConnector? _connect;
-  final http.Client? _httpClient;
   final ServiceLogger _logger;
 
-  /// Draws a character image discovered on `GET /identity`.
-  /// Returns true when the image was drawn; the service retries and
-  /// eventually re-sends the intro when it keeps failing.
-  final Future<bool> Function(String url)? onCharacterUrl;
+  String _deviceName;
+  String _host;
+  int _port;
+  HermesGadgetClient? _injectedClient;
+  final HermesCredentialStore? _credentialStore;
+  final HermesSocketConnector? _socketConnector;
 
-  /// Remembers that the setup message was accepted, across app launches.
-  /// Called with false when the pairing is removed.
-  final Future<void> Function(bool sent)? persistIntro;
+  HermesGadgetClient? _client;
+  StreamSubscription<HermesConnectionState>? _stateSub;
+  StreamSubscription<HermesChatEvent>? _chatSub;
+  StreamSubscription<HermesMessage>? _messageSub;
+  StreamSubscription<HermesPairingMessage?>? _pairingSub;
+  bool _running = false;
+  bool _everPaired = false;
+  bool _pairingForgotten = false;
 
   final StreamController<ConnectionState> _state =
       StreamController<ConnectionState>.broadcast();
   final StreamController<ChatEvent> _chatEvents =
       StreamController<ChatEvent>.broadcast();
-
-  /// Server-sent display cards (hermes-gadget-sdk `display`).
   final StreamController<DisplayCard> _displayCards =
       StreamController<DisplayCard>.broadcast();
-
-  /// Server-sent transient one-liners (hermes-gadget-sdk `notice`).
   final StreamController<String> _notices =
       StreamController<String>.broadcast();
-
-  /// Server-sent live working-state text (hermes-gadget-sdk `status`).
-  /// Empty string clears it.
   final StreamController<String> _workingStatus =
       StreamController<String>.broadcast();
+  final StreamController<HermesPairingMessage?> _pairingCtrl =
+      StreamController<HermesPairingMessage?>.broadcast();
 
-  ConnectionState _connectionState = ConnectionState.stopped;
+  ConnectionState _connectionState = ConnectionState.unpaired;
   String _statusDetail = '';
-  bool _stopRequested = false;
-  Completer<void>? _stopCompleter;
-  Completer<void>? _sleepCompleter;
-  Timer? _sleepTimer;
-  double _lastRefreshAttempt = double.negativeInfinity;
-  bool _sdkTokenReportAttempted = false;
-  LinkSession? _current;
   String? _agentName;
-  Future<void>? _loop;
-  bool _introSent;
-  bool _introSkipLogged = false;
   int _invokesSeen = 0;
   int _resultsSent = 0;
   String _lastCommand = '';
@@ -201,75 +126,62 @@ class GadgetService {
   final StreamController<void> _linkEvents =
       StreamController<void>.broadcast();
 
-  /// Broadcast connection-state changes for the UI.
   Stream<ConnectionState> get onStateChanged => _state.stream;
-
-  /// Assistant events from `/chat/subscribe`.
   Stream<ChatEvent> get onChatEvent => _chatEvents.stream;
-
-  /// Display cards from the server. The UI shows title + body until
-  /// ttlSeconds elapses (0 = until dismissed).
   Stream<DisplayCard> get onDisplayCard => _displayCards.stream;
-
-  /// Transient one-line notices from the server.
   Stream<String> get onNotice => _notices.stream;
-
-  /// Live working-state text from the server ("" clears it).
   Stream<String> get onWorkingStatus => _workingStatus.stream;
+  Stream<HermesPairingMessage?> get onPairing => _pairingCtrl.stream;
 
   ConnectionState get connectionState => _connectionState;
-
-  /// Human-readable detail for [ConnectionState.waiting]/connecting.
   String get statusDetail => _statusDetail;
-
-  /// Agent display name from the last identity fetch, if any.
   String? get agentName => _agentName;
 
-  bool get isRegistered => _current?.registeredAt != null;
+  bool get isRegistered =>
+      _client != null &&
+      _client!.state == HermesConnectionState.connected &&
+      _client!.paired;
 
-  /// Commands the phone has seen on the link since this process started.
+  bool get paired =>
+      !_pairingForgotten && (_everPaired || (_client?.paired ?? false));
+
+  String get deviceName => _deviceName;
+  String? get deviceId => _client?.deviceId;
+  String get gatewayHost => _host;
+  int get gatewayPort => _port;
+  String get gatewayAddress => '$_host:$_port';
+  HermesPairingMessage? get currentPairing => _client?.currentPairing;
+  HermesConnectionState get hermesState =>
+      _client?.state ?? HermesConnectionState.disconnected;
+  String? get sessionId => _client?.sessionId;
+  HermesGadgetClient? get client => _client;
+  Map<String, Object?> get commands => _commands;
+
   int get invokesSeen => _invokesSeen;
-
-  /// `link.result` messages the phone has sent.
   int get resultsSent => _resultsSent;
-
-  /// Last command name, without its result.
   String get lastCommand => _lastCommand;
-
-  /// `command:ok` or `command:error` for the last result that left the phone.
   String get lastCommandResult => _lastCommandResult;
-
-  /// Recent link log lines, oldest first. Capped at 30.
   List<String> get linkLog => List.unmodifiable(_linkLog);
-
-  /// Fires when [linkLog] or the command counters change.
   Stream<void> get onLink => _linkEvents.stream;
 
   void _log(String message) {
     _logger(message);
     final line = message.length > 180 ? message.substring(0, 180) : message;
     _linkLog.add(line);
-    if (_linkLog.length > 30) {
-      _linkLog.removeAt(0);
-    }
+    if (_linkLog.length > 30) _linkLog.removeAt(0);
     if (!_linkEvents.isClosed) _linkEvents.add(null);
   }
-
-  Identity get identity => _identity;
 
   void _setState(ConnectionState state, [String detail = '']) {
     final changed = _connectionState != state;
     _connectionState = state;
     _statusDetail = detail;
-    if (!_state.isClosed) {
-      _state.add(state);
-    }
-    // Mirror connection changes to the Activity tab.
+    if (!_state.isClosed) _state.add(state);
     if (changed) {
       final label = switch (state) {
-        ConnectionState.connected => 'Connected to Muse',
-        ConnectionState.connecting => 'Connecting to Muse',
-        ConnectionState.waiting => 'Waiting for Muse',
+        ConnectionState.connected => 'Connected to Hermes',
+        ConnectionState.connecting => 'Connecting to Hermes',
+        ConnectionState.waiting => 'Waiting for Hermes',
         ConnectionState.unpaired => 'Unpaired',
         ConnectionState.stopped => 'Service stopped',
       };
@@ -282,421 +194,271 @@ class GadgetService {
     }
   }
 
-  /// Start the connection loop (idempotent while running).
-  Future<void> start() {
-    if (_loop != null) return _loop!;
-    _stopRequested = false;
-    _stopCompleter = Completer<void>();
-    _loop = _run().whenComplete(() {
-      _loop = null;
-    });
-    return _loop!;
+  HermesGadgetClient _makeClient() {
+    return HermesGadgetClient(
+      deviceName: _deviceName,
+      host: _host,
+      port: _port,
+      firmware: _version,
+      credentialStore: _credentialStore,
+      socketConnector: _socketConnector,
+    );
   }
 
-  /// Stop the loop and close the session.
+  Future<void> start() async {
+    if (_running) return;
+    _running = true;
+    final client = _injectedClient ?? _makeClient();
+    _injectedClient = null;
+    _client = client;
+    // An injected client carries its own endpoint; adopt it so gateway
+    // getters (Settings, Diagnostics) report the real address.
+    _host = client.host;
+    _port = client.port;
+    _deviceName = client.deviceName;
+    _wireClient(client);
+    _setState(
+      client.paired ? ConnectionState.connecting : ConnectionState.unpaired,
+      client.paired ? 'connecting to $_host:$_port…' : '',
+    );
+    await client.start();
+  }
+
   Future<void> stop() async {
-    _stopRequested = true;
-    final stopper = _stopCompleter;
-    if (stopper != null && !stopper.isCompleted) {
-      stopper.complete();
-    }
-    _wakeSleeper();
-    await _loop;
+    _running = false;
+    final client = _client;
+    await _unwireClient();
+    if (client != null) await client.stop();
     _setState(ConnectionState.stopped);
   }
 
-  /// Cut any current backoff or poll sleep short.
-  ///
-  /// The pairing wizard calls this after a new pairing is committed so
-  /// the loop picks it up immediately instead of sleeping out the
-  /// unpaired poll. Safe to call any time, even while stopped.
   void wake() {
-    _wakeSleeper();
+    _client?.reconnectNow();
   }
 
-  void _wakeSleeper() {
-    final sleeper = _sleepCompleter;
-    if (sleeper != null && !sleeper.isCompleted) {
-      sleeper.complete();
-    }
-    _sleepTimer?.cancel();
+  void reconnectNow() => wake();
+
+  Future<void> setGateway(String host, int port) async {
+    final trimmed = host.trim();
+    if (trimmed.isEmpty || port <= 0 || port > 65535) return;
+    if (trimmed == _host && port == _port && _running) return;
+    _host = trimmed;
+    _port = port;
+    if (!_running) return;
+    final old = _client;
+    await _unwireClient();
+    if (old != null) await old.dispose();
+    final client = _makeClient();
+    _client = client;
+    _wireClient(client);
+    await client.start();
   }
 
-  /// Send a message to the Muse from this device.
-  ///
-  /// [attachments] carry a voice note or a camera frame. The returned map
-  /// is the post acknowledgement; the reply is delivered on [onChatEvent].
-  Future<Map<String, Object?>> sendChat(String message,
-      [String? sessionId,
-      List<ChatAttachment> attachments = const []]) async {
-    final session = _current;
-    if (session == null || session.registeredAt == null) {
-      return {'ok': false, 'error': 'not connected to the Muse'};
-    }
-    return session.sendChat(message, sessionId, attachments);
+  set deviceName(String name) {
+    if (name.trim().isNotEmpty) _deviceName = name.trim();
   }
 
-  /// Forget the saved pairing. The device identity is kept.
   Future<void> unpair() async {
-    await _pairingStore.delete();
+    final store = _credentialStore ?? SecureHermesCredentialStore();
+    try {
+      await store.deleteDeviceKey();
+    } catch (_) {}
+    _everPaired = false;
+    _pairingForgotten = true;
     _agentName = null;
-    await _clearIntro();
+    _setState(ConnectionState.unpaired);
+    _log('pairing forgotten; pair again to set up');
   }
 
-  Future<void> _clearIntro() async {
-    _introSent = false;
-    _introSkipLogged = false;
-    final persist = persistIntro;
-    if (persist != null) await persist(false);
+  Future<Map<String, Object?>> sendChat(
+    String message, [
+    String? sessionId,
+    List<ChatAttachment> attachments = const [],
+  ]) async {
+    final client = _client;
+    if (client == null || !isRegistered) {
+      return {'ok': false, 'error': 'not connected to Hermes'};
+    }
+    var text = message;
+    if (text.trim().isEmpty && attachments.isNotEmpty) {
+      final mime = attachments.first.mimeType;
+      text = mime.startsWith('audio/')
+          ? 'Voice note'
+          : mime.startsWith('image/')
+          ? 'Photo'
+          : 'Attachment';
+    }
+    if (text.trim().isEmpty) {
+      return {'ok': false, 'error': 'empty message'};
+    }
+    final id = client.sendText(text);
+    return {'ok': true, 'id': id};
   }
 
-  /// Update the SDK token reported on token refresh (null clears it).
-  ///
-  /// The next loop pass reports a newly set token, even when no rotation
-  /// is due; clearing it stops reporting without touching the pairing.
-  void setSdkToken(String? token) {
-    _sdkToken = (token == null || token.isEmpty) ? null : token;
-    _sdkTokenReportAttempted = false;
-  }
+  void cancelTurn() => _client?.cancelTurn();
 
-  Future<void> _run() async {
-    final backoff = Backoff();
-    while (!_stopRequested) {
-      final pairing = await _pairingStore.load();
-      if (pairing == null) {
-        _log('not paired; pair from the Muse app to set up');
-        _setState(ConnectionState.unpaired);
-        await _sleep(unpairedPollS);
-        continue;
+  void newSession() => _client?.newSession();
+
+  void _wireClient(HermesGadgetClient client) {
+    _stateSub = client.states.listen((s) => _onHermesState(client, s));
+    _chatSub = client.chatEvents.listen(_onChatEvent);
+    _messageSub = client.messages.listen(_onMessage);
+    _pairingSub = client.pairing.listen((p) {
+      if (!_pairingCtrl.isClosed) _pairingCtrl.add(p);
+      if (p != null) {
+        _log('pairing code ${p.code} — approve it in Hermes');
+        _setState(ConnectionState.unpaired, 'pairing code ${p.code}');
       }
-      final current = await _maybeRefresh(pairing);
-      if (current == null) {
-        await _sleep(tokenRetryS);
-        continue;
-      }
+    });
+  }
 
-      _setState(ConnectionState.connecting, 'finding your Muse…');
-      final api = apiRoot(_string(current, 'api_url_v2'));
-      final fetched = await fetchVmsWithStatus(
-        _string(current, 'access_token'),
-        root: api,
-        version: _version,
-        client: _httpClient,
-      );
-      if (_stopRequested) break;
-      if (fetched.status == 401) {
-        _log('device token rejected by the API; refreshing');
-        if (await _maybeRefresh(current, force: true) == null) {
-          await _sleep(tokenRetryS);
+  Future<void> _unwireClient() async {
+    await _stateSub?.cancel();
+    await _chatSub?.cancel();
+    await _messageSub?.cancel();
+    await _pairingSub?.cancel();
+    _stateSub = null;
+    _chatSub = null;
+    _messageSub = null;
+    _pairingSub = null;
+  }
+
+  void _onHermesState(HermesGadgetClient client, HermesConnectionState s) {
+    if (!identical(_client, client)) return;
+    switch (s) {
+      case HermesConnectionState.connected:
+        _everPaired = true;
+        _pairingForgotten = false;
+        _setState(ConnectionState.connected, _agentName ?? 'paired');
+      case HermesConnectionState.pairing:
+        _setState(
+          ConnectionState.unpaired,
+          client.currentPairing != null
+              ? 'pairing code ${client.currentPairing!.code}'
+              : 'waiting for pairing approval…',
+        );
+      case HermesConnectionState.connecting:
+      case HermesConnectionState.handshaking:
+        _setState(
+          _everPaired ? ConnectionState.waiting : ConnectionState.unpaired,
+          _everPaired ? 'connecting to $_host:$_port…' : '',
+        );
+      case HermesConnectionState.disconnected:
+        if (_running) {
+          _setState(
+            _everPaired ? ConnectionState.waiting : ConnectionState.unpaired,
+            _everPaired ? 'reconnecting…' : '',
+          );
         }
-        continue;
-      }
-      LeasedVm? vm;
-      for (final candidate in fetched.vms) {
-        if (candidate.isDefault) vm = candidate;
-      }
-      vm ??= fetched.vms.isNotEmpty ? fetched.vms.first : null;
-      if (vm == null) {
-        final delay = backoff.nextDelay();
-        _log('no VMs leased; retrying');
-        _setState(ConnectionState.waiting, _waitingDetail(delay, 'no Muse is available'));
-        await _sleep(delay);
-        continue;
-      }
-
-      final (outcome, lasted) = await _session(vm, current);
-      if (_stopRequested || outcome == Outcome.stopped) break;
-      if (outcome == Outcome.unpaired) {
-        await _pairingStore.delete();
-        _agentName = null;
-        await _clearIntro();
-        _log('pairing removed; pair again to set up');
-        _setState(ConnectionState.unpaired);
-        continue;
-      }
-      if (lasted >= healthySessionS) {
-        backoff.reset();
-      }
-      if (outcome == Outcome.authRejected || outcome == Outcome.forbidden) {
-        backoff.floor = authBackoffMinS;
-      }
-      final delay = backoff.nextDelay();
-      _log('reconnecting in ${delay.toStringAsFixed(0)}s');
-      _setState(ConnectionState.waiting,
-          _waitingDetail(delay, _outcomeDetail(outcome)));
-      await _sleep(delay);
     }
   }
 
-  String _waitingDetail(double delay, String reason) =>
-      '$reason — retrying in ${delay.toStringAsFixed(0)}s';
-
-  String _outcomeDetail(Outcome outcome) {
-    switch (outcome) {
-      case Outcome.closed:
-        return 'connection ended';
-      case Outcome.authRejected:
-        return 'VM credentials refused';
-      case Outcome.forbidden:
-        return 'not allowed right now';
-      case Outcome.unpaired:
-        return 'unpaired';
-      case Outcome.stopped:
-        return 'stopped';
+  void _onChatEvent(HermesChatEvent event) {
+    final (name, payload) = switch (event) {
+      HermesTurnStarted e => (
+        'delta.message_start',
+        <String, Object?>{'message_id': e.turn, 'id': e.turn},
+      ),
+      HermesTranscript e => (
+        'transcript',
+        <String, Object?>{'text': e.text, 'transcript': e.text},
+      ),
+      HermesStatusUpdate e => (
+        'agent.status',
+        <String, Object?>{'status': e.text, 'activity_code': e.text},
+      ),
+      HermesReplyDelta e => (
+        'delta.text_append',
+        <String, Object?>{'message_id': e.turn, 'id': e.turn, 'text': e.text},
+      ),
+      HermesReply e => (
+        'delta.message_done',
+        <String, Object?>{
+          'message_id': e.turn,
+          'id': e.turn,
+          'text': e.text,
+          'content': e.text,
+        },
+      ),
+      HermesTurnEnded e => (
+        'delta.message_done',
+        <String, Object?>{'message_id': e.turn, 'id': e.turn},
+      ),
+      HermesNotice e => ('notice', <String, Object?>{'text': e.text}),
+    };
+    if (event is HermesStatusUpdate && !_workingStatus.isClosed) {
+      _workingStatus.add(event.text);
+    }
+    if (event is HermesNotice && !_notices.isClosed) {
+      _notices.add(event.text);
+    }
+    if (!_chatEvents.isClosed) {
+      _chatEvents.add(ChatEvent(event: name, payload: payload, raw: payload));
     }
   }
 
-  Future<(Outcome, double)> _session(
-      LeasedVm vm, Map<String, Object?> pairing) async {
-    final device = DeviceDescription(
-      nodeId: _identity.nodeId,
-      displayName: _displayName,
-      version: _version,
-      commands: _commands,
-    );
-    final stopCompleter = _stopCompleter;
-    final session = LinkSession(
-      noiseHost: _string(pairing, 'noise_host', defaultNoiseHost),
-      vmId: vm.vmId.isNotEmpty ? vm.vmId : vm.vmName,
-      vmAuthToken: vm.vmAuthToken,
-      device: device,
-      runCommand: _runCommand,
-      userAgent: userAgent(_version),
-      connect: _connect,
-    );
-    session.onStatus = (status) {
-      _log(status);
-      if (status.startsWith('identity:')) {
-        _agentName = status.substring('identity:'.length);
-        if (_connectionState == ConnectionState.connected) {
-          _setState(ConnectionState.connected, _agentName ?? '');
+  void _onMessage(HermesMessage message) {
+    switch (message) {
+      case HermesWelcomeMessage m:
+        if (m.profile != null && m.profile!.isNotEmpty) {
+          _agentName = m.profile;
         }
-      } else if (status.startsWith('invoke:')) {
+        _log(
+          m.paired
+              ? 'welcome: paired session ${m.session}'
+              : 'welcome: not paired yet',
+        );
+      case HermesDisplayMessage m:
+        if (!_displayCards.isClosed) {
+          _displayCards.add(
+            DisplayCard(
+              title: m.title ?? '',
+              body: m.body ?? '',
+              ttl: Duration(milliseconds: ((m.ttlSeconds ?? 0) * 1000).round()),
+            ),
+          );
+        }
+      case HermesActionMessage m:
         _invokesSeen += 1;
-        _lastCommand = status.substring('invoke:'.length);
-      } else if (status.startsWith('result:')) {
-        _resultsSent += 1;
-        _lastCommandResult = status.substring('result:'.length);
-      }
-    };
-    session.onIdentity = (result) {
-      final url = avatarUrlFromIdentity(result);
-      final draw = onCharacterUrl;
-      if (url != null && draw != null) {
-        unawaited(_drawCharacterWithRetry(draw, url));
-      }
-    };
-    session.onChatEvent = (event) {
-      if (!_chatEvents.isClosed) _chatEvents.add(event);
-    };
-    session.onDisplayCard = (title, body, ttlSeconds) {
-      if (!_displayCards.isClosed) {
-        _displayCards.add(DisplayCard(
-          title: title,
-          body: body,
-          ttl: Duration(seconds: ttlSeconds),
-        ));
-      }
-    };
-    session.onNotice = (text) {
-      if (text.isNotEmpty && !_notices.isClosed) _notices.add(text);
-    };
-    session.onWorkingStatus = (text) {
-      if (!_workingStatus.isClosed) _workingStatus.add(text);
-    };
-    session.onRegistered = () {
-      _setState(ConnectionState.connected, _agentName ?? 'registered');
-    };
-    session.onSubscribed = () {
-      unawaited(_introduce(session));
-    };
-    _log('connecting to ${vm.vmName.isNotEmpty ? vm.vmName : vm.vmId}');
-    _setState(ConnectionState.connecting, 'connecting to your Muse…');
-    _current = session;
-    _setState(ConnectionState.connecting, 'registering…');
-    Outcome outcome;
+        _lastCommand = m.name;
+        _log('invoke:${m.name}');
+        unawaited(_runAction(m));
+      case HermesErrorMessage m:
+        _log('gateway error: ${m.message}');
+      default:
+        break;
+    }
+    if (!_linkEvents.isClosed) _linkEvents.add(null);
+  }
+
+  Future<void> _runAction(HermesActionMessage action) async {
+    Map<String, Object?> result;
     try {
-      outcome = await session.run(
-          stopCompleter == null ? null : () => stopCompleter.future);
+      result = await _runCommand(action.name, action.args, null);
     } catch (e) {
-      _log('session failed: $e');
-      outcome = Outcome.closed;
-    } finally {
-      if (identical(_current, session)) {
-        _current = null;
-      }
+      result = {'ok': false, 'error': '$e'};
     }
-    final registeredAt = session.registeredAt;
-    final lasted = registeredAt == null
-        ? 0.0
-        : DateTime.now().difference(registeredAt).inMilliseconds / 1000;
-    _log('session ended: ${outcome.name}');
-    return (outcome, lasted);
-  }
-
-  /// Draw the Muse character from the identity URL, retrying transient
-  /// failures before giving up.
-  ///
-  /// Fresh installs used to sit on the generic logo forever when the first
-  /// draw failed: the intro was already marked sent, so no later session
-  /// retried it. Now a draw that keeps failing resets the intro flag, so
-  /// the next session asks the Muse for its character again.
-  Future<void> _drawCharacterWithRetry(
-      Future<bool> Function(String url) draw, String url) async {
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        if (await draw(url)) {
-          _log('character drawn from identity');
-          return;
-        }
-        _log('character draw not applied, attempt ${attempt + 1}');
-      } catch (e) {
-        _log('character draw failed, attempt ${attempt + 1}: $e');
-      }
-      if (attempt < 2) {
-        await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
-      }
-    }
-    _log('character draw failed after 3 attempts; intro will be retried');
-    _introSent = false;
-    final persist = persistIntro;
-    if (persist != null) unawaited(persist(false));
-  }
-
-  /// Ask the Muse to draw its character, once per pairing.
-  ///
-  /// The acceptance is persisted by [persistIntro]. Opening the app again
-  /// must not post the initialize message a second time. A rejected post
-  /// is retried on a later session. Unpair clears the flag.
-  Future<void> _introduce(LinkSession session) async {
-    if (_introSent) {
-      if (!_introSkipLogged) {
-        _introSkipLogged = true;
-        _log('setup message already sent');
-      }
-      return;
-    }
-    if (!identical(_current, session) || session.registeredAt == null) return;
-    // Claim the send before the await so a second subscribe cannot post
-    // another copy while this one is in flight.
-    _introSent = true;
-    final result = await session.sendChat(companionIntroMessage());
-    if (!identical(_current, session)) return;
-    if (result['ok'] == true) {
-      _log('asked the Muse for its character');
-      final persist = persistIntro;
-      if (persist != null) unawaited(persist(true));
-    } else {
-      _introSent = false;
-      _log('character intro was not accepted: ${result['error'] ?? result['status']}');
-    }
-  }
-
-  /// Return current pairing, rotating tokens first if they are due.
-  ///
-  /// Returns null only when a due refresh failed and the old token should
-  /// not be used yet; the pairing is deleted when it has been revoked.
-  Future<Map<String, Object?>?> _maybeRefresh(Map<String, Object?> pairing,
-      {bool force = false}) async {
-    final savedAt = pairing['access_token_saved_at'];
-    final age = DateTime.now().millisecondsSinceEpoch / 1000 -
-        (savedAt is num ? savedAt.toDouble() : 0);
-    final sdkToken = _sdkToken;
-    final reportDue = sdkToken != null &&
-        sdkToken.isNotEmpty &&
-        !_sdkTokenReportAttempted;
-    final due = force || age >= tokenRefreshAgeS;
-    if (!due && !reportDue) {
-      return pairing;
-    }
-    final now = DateTime.now().millisecondsSinceEpoch / 1000;
-    if (!force && now - _lastRefreshAttempt < tokenRetryS) {
-      return pairing;
-    }
-    _lastRefreshAttempt = now;
-    if (reportDue) {
-      _sdkTokenReportAttempted = true;
-      _log('refreshing device token to report the SDK token');
-    }
-    final refreshed = await refreshDeviceToken(
-      _string(pairing, 'refresh_token'),
-      _identity.nodeId,
-      root: apiRoot(_string(pairing, 'api_url_v2')),
-      sdkToken: _sdkToken,
-      version: _version,
-      client: _httpClient,
+    final ok = result['ok'] == true;
+    _resultsSent += 1;
+    _lastCommandResult = '${action.name}:${ok ? 'ok' : 'error'}';
+    _log('result:$_lastCommandResult');
+    _client?.sendActionResult(
+      action.id,
+      ok: ok,
+      result: result,
+      error: ok ? null : (result['error']?.toString() ?? 'command failed'),
     );
-    if (refreshed.tokens != null) {
-      final next = Map<String, Object?>.from(pairing)
-        ..['access_token'] = refreshed.tokens!['access_token']!
-        ..['refresh_token'] = refreshed.tokens!['refresh_token']!
-        ..['access_token_saved_at'] =
-            DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      await _pairingStore.save(next);
-      _log('device token rotated');
-      // A successful rotation also reports the SDK token.
-      _sdkTokenReportAttempted = true;
-      return next;
-    }
-    if (!due) {
-      // Only reporting the SDK token: nothing has rejected the current
-      // token, so a refusal here must never unpair the device.
-      _log('SDK token report refresh failed; keeping the pairing');
-      return pairing;
-    }
-    if (refreshed.status == 401) {
-      await _pairingStore.delete();
-      await _clearIntro();
-      _log('pairing revoked; pair again to set up');
-      _setState(ConnectionState.unpaired);
-      return null;
-    }
-    // Transient failure: keep using the current token while it still works.
-    return force ? null : pairing;
+    if (!_linkEvents.isClosed) _linkEvents.add(null);
   }
 
-  Future<void> _sleep(double seconds) async {
-    if (_stopRequested) return;
-    final completer = Completer<void>();
-    _sleepCompleter = completer;
-    // A real Timer stored on the instance so an early wake via _wakeSleeper
-    // cancels it synchronously instead of leaving a dangling Future.delayed
-    // timer pending until it fires.
-    _sleepTimer?.cancel();
-    _sleepTimer = Timer(
-      Duration(milliseconds: (seconds * 1000).round()),
-      () {
-        if (identical(_sleepCompleter, completer)) {
-          _sleepCompleter = null;
-          completer.complete();
-        }
-      },
-    );
-    try {
-      await completer.future;
-    } finally {
-      _sleepTimer = null;
-    }
+  Future<void> dispose() async {
+    await stop();
+    await _state.close();
+    await _chatEvents.close();
+    await _displayCards.close();
+    await _notices.close();
+    await _workingStatus.close();
+    await _pairingCtrl.close();
+    await _linkEvents.close();
   }
-
-  String _string(Map<String, Object?> map, String key,
-      [String fallback = '']) {
-    final value = map[key];
-    return value is String ? value : fallback;
-  }
-}
-
-/// A card overlay pushed by the server (hermes-gadget-sdk `display`).
-class DisplayCard {
-  const DisplayCard({
-    required this.title,
-    required this.body,
-    required this.ttl,
-  });
-
-  final String title;
-  final String body;
-
-  /// How long to show it; zero means until dismissed.
-  final Duration ttl;
 }

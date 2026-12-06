@@ -14,11 +14,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/model.dart';
 import 'package:hermes_companion/app/storage.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
 import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:hermes_companion/ui/chat_screen.dart';
 import 'package:hermes_companion/ui/scope.dart';
@@ -36,21 +34,16 @@ void main() {
     final presentation =
         PresentationState(settings: settings.loadSettings());
     final service = GadgetService(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
       commands: const {},
       runCommand: (_, _, _) async => {'ok': true},
-      pairingStore: MemoryPairingStore(),
       version: '0.1.0',
-    );
-    final ble = BlePeripheralManager(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
-      pairingStore: MemoryPairingStore(),
-      version: '0.1.0',
+      credentialStore: MemoryHermesCredentialStore(),
+      host: '127.0.0.1',
+      port: 1,
     );
     final chat = ChatHistory();
     addTearDown(() async {
       await service.stop();
-      await ble.dispose();
       chat.close();
       presentation.close();
     });
@@ -59,18 +52,16 @@ void main() {
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
-      sdkTokens: SecureSdkTokenStore(),
       child: const MaterialApp(
         home: ChatScreen(),
       ),
     ));
     await tester.pumpAndSettle();
 
-    // Fresh service is stopped: the banner says so and the empty hint
+    // Fresh service is unpaired: the banner says so and the empty hint
     // explains the history.
-    expect(find.textContaining('Stopped'), findsOneWidget);
+    expect(find.textContaining('Not paired'), findsOneWidget);
     expect(find.text('Message Muse'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'hello muse');

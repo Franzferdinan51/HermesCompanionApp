@@ -29,7 +29,6 @@ import 'package:hermes_companion/app/agent_status.dart';
 import 'package:hermes_companion/app/event_bus.dart';
 import 'package:hermes_companion/app/activity_log.dart';
 import 'package:hermes_companion/app/avatar_motion.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/captions.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/choice_cards.dart';
@@ -78,9 +77,6 @@ Future<void> main() async {
   ApprovalService.instance.notificationSink = ApprovalNotifications.instance;
   unawaited(ApprovalNotifications.instance.attach());
   ApprovalService.instance.allowanceStore = settings.approvalAllowances();
-  final identity = await PersistentIdentity.loadOrCreate(
-    const FlutterSecureStorage(),
-  );
   final presentation = PresentationState(settings: settings.loadSettings());
   final savedStatus = settings.loadStatus();
   if (savedStatus.isNotEmpty) {
@@ -89,11 +85,6 @@ Future<void> main() async {
   final cachedCharacter = await AppCompanionDisplay.loadCachedCharacter();
   if (cachedCharacter != null) {
     presentation.applyCharacter(cachedCharacter);
-    // The portrait is already on the phone, so the setup message has done
-    // its job. Remember that before the link comes up.
-    if (!settings.loadIntroSent()) {
-      await settings.saveIntroSent(true);
-    }
   } else {
     // Fresh install: load the Hermes avatar as the default character.
     // The user's personal avatar is fetched on pairing via the avatar URL
@@ -209,27 +200,20 @@ Future<void> main() async {
   );
 
   final screen = _screenSize();
-  final pairingStore = SecurePairingStore();
-  final sdkTokens = SecureSdkTokenStore();
-  final savedSdkToken = await sdkTokens.load();
   final service = GadgetService(
-    identity: identity.identity,
     commands: companionCommandSpecs(
       screenWidth: screen.width,
       screenHeight: screen.height,
     ),
     runCommand: executor.run,
-    pairingStore: pairingStore,
     version: _appVersion,
-    sdkToken: savedSdkToken?.isEmpty == true ? null : savedSdkToken,
-    displayName: 'Muse Companion',
-    logger: (message) => debugPrint('[muse] $message'),
-    introSent: settings.loadIntroSent(),
-    persistIntro: settings.saveIntroSent,
-    onCharacterUrl: (url) async {
-      final result = await executor.run('display.draw_url', {'url': url}, null);
-      return result['ok'] == true;
-    },
+    deviceName: 'Hermes Companion',
+    host: settings.loadGatewayHost() ?? '100.68.208.113',
+    port: settings.loadGatewayPort() ?? 8765,
+    credentialStore: SecureHermesCredentialStore(
+      const FlutterSecureStorage(),
+    ),
+    logger: (message) => debugPrint('[hermes] $message'),
   );
   poster.bind(service);
   final chat = ChatHistory();
@@ -327,16 +311,6 @@ Future<void> main() async {
     }
     unawaited(_speakReply(phone, presentation, spoken));
   };
-  final ble = BlePeripheralManager(
-    identity: identity.identity,
-    pairingStore: pairingStore,
-    version: _appVersion,
-    onProvisioned: service.wake,
-    // Mirror the setup log to the console so pairing failures are
-    // diagnosable from logcat (the ring buffer feeds Diagnostics too).
-    logger: (message) => debugPrint('[ble-setup] $message'),
-  );
-
   ActivityLog.instance.add(ActivityKind.system, 'App started');
 
   runApp(
@@ -344,9 +318,7 @@ Future<void> main() async {
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
-      sdkTokens: sdkTokens,
       phone: phone,
     ),
   );
@@ -545,18 +517,14 @@ class MuseCompanionApp extends StatefulWidget {
     required this.service,
     required this.presentation,
     required this.settings,
-    required this.ble,
     required this.chat,
-    required this.sdkTokens,
     required this.phone,
   });
 
   final GadgetService service;
   final PresentationState presentation;
   final SettingsStore settings;
-  final BlePeripheralManager ble;
   final ChatHistory chat;
-  final SecureSdkTokenStore sdkTokens;
   final PhoneBridge phone;
 
   @override
@@ -621,7 +589,6 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
     _healthTimer?.cancel();
     _linkSub?.cancel();
     widget.service.stop();
-    widget.ble.dispose();
     widget.chat.close();
     widget.presentation.close();
     super.dispose();
@@ -649,12 +616,10 @@ class _MuseCompanionAppState extends State<MuseCompanionApp>
         service: widget.service,
         presentation: widget.presentation,
         settings: widget.settings,
-        ble: widget.ble,
         chat: widget.chat,
-        sdkTokens: widget.sdkTokens,
         phone: widget.phone,
         child: MaterialApp(
-          title: 'Muse Companion',
+          title: 'Hermes Companion',
           debugShowCheckedModeBanner: false,
           navigatorObservers: [routeObserver],
           theme: _themeFor(Brightness.light),

@@ -1,65 +1,28 @@
-// Copyright (c) Meta Platforms, Inc. and affiliates.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-// Pairing wizard: this phone advertises as the gadget while the Muse app
-// provisions it. The wizard shows the advertised name, walks through the
-// setup steps as the protocol engine reports them, and hands off to the
-// connection loop once the pairing is saved.
+// Pairing wizard (Hermes flow, stage 2): enter the Hermes gateway
+// host/port, connect, show the pairing code the gateway issues big, wait
+// for approval on the Hermes host (`hermes gadget pair` / approve the
+// code), then show the paired state. No BLE, no Muse account, no SDK
+// token.
 
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/material.dart' hide ConnectionState;
 
-import '../app/ble_peripheral.dart';
-import '../src/gadget/ble_setup.dart';
+import '../src/gadget/service.dart';
 import 'hermes_theme.dart';
 import 'scope.dart';
 
-/// Wizard step derived from the peripheral state and latest setup event.
-///
-/// Pure so the mapping is unit-testable: 0 waiting for the Muse app,
-/// 1 handshake, 2 credentials, 3 verifying, 4 done.
-int pairingStepIndex(BlePeripheralState state, SetupEventKind? last) {
-  if (state == BlePeripheralState.done || last == SetupEventKind.authOk) {
-    return 4;
-  }
-  switch (last) {
-    case SetupEventKind.provisioning:
-    case SetupEventKind.wifiConnecting:
-    case SetupEventKind.wifiConnected:
-    case SetupEventKind.wifiFailed:
-    case SetupEventKind.failed:
-      return 3;
-    case SetupEventKind.pairingConfirmed:
-      return 2;
-    case SetupEventKind.helloReceived:
-      return 1;
-    case SetupEventKind.authOk:
-      return 4;
-    case SetupEventKind.started:
-    case SetupEventKind.clientDisconnected:
-    case null:
-      break;
-  }
+/// Wizard step derived from the Hermes connection state.
+/// Pure so the mapping is unit-testable: 0 enter gateway, 1 connecting,
+/// 2 show code / waiting for approval, 3 paired.
+int pairingStepIndex(HermesConnectionState state, {required bool paired}) {
+  if (paired || state == HermesConnectionState.connected) return 3;
   return switch (state) {
-    BlePeripheralState.connected => 1,
-    BlePeripheralState.advertising => 0,
-    BlePeripheralState.starting => 0,
-    _ => 0,
+    HermesConnectionState.pairing => 2,
+    HermesConnectionState.connecting => 1,
+    HermesConnectionState.handshaking => 1,
+    HermesConnectionState.disconnected => 0,
+    HermesConnectionState.connected => 3,
   };
 }
 
@@ -71,257 +34,206 @@ class PairingScreen extends StatefulWidget {
 }
 
 class _PairingScreenState extends State<PairingScreen> {
-  StreamSubscription<BlePeripheralState>? _stateSub;
-  StreamSubscription<SetupEvent>? _setupSub;
-  final _sdkController = TextEditingController();
-  bool _sdkLoaded = false;
-  SetupEventKind? _lastSetup;
-  String _setupDetail = '';
+  StreamSubscription<ConnectionState>? _stateSub;
+  StreamSubscription<HermesPairingMessage?>? _pairingSub;
+  late final TextEditingController _hostController;
+  late final TextEditingController _portController;
   bool _busy = false;
-  bool _leaving = false;
+  bool _armed = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _stateSub?.cancel();
-    _setupSub?.cancel();
     final scope = AppScope.of(context);
-    _stateSub = scope.ble.onStateChanged.listen((_) {
+    if (!_armed) {
+      _armed = true;
+      _hostController = TextEditingController(
+        text: scope.settings.loadGatewayHost() ?? scope.service.gatewayHost,
+      );
+      _portController = TextEditingController(
+        text: '${scope.settings.loadGatewayPort() ?? scope.service.gatewayPort}',
+      );
+    }
+    _stateSub?.cancel();
+    _pairingSub?.cancel();
+    _stateSub = scope.service.onStateChanged.listen((_) {
       if (mounted) setState(() {});
     });
-    _setupSub = scope.ble.setupEvents.listen((event) {
-      if (!mounted) return;
-      setState(() {
-        _lastSetup = event.kind;
-        _setupDetail = event.detail;
-      });
+    _pairingSub = scope.service.onPairing.listen((_) {
+      if (mounted) setState(() {});
     });
-    if (!_sdkLoaded) {
-      _sdkLoaded = true;
-      scope.sdkTokens
-          .load()
-          .then((saved) {
-            if (!mounted || saved == null || saved.isEmpty) return;
-            _sdkController.text = saved;
-          })
-          .catchError((_) {});
-    }
   }
 
   @override
   void dispose() {
     _stateSub?.cancel();
-    _setupSub?.cancel();
-    _sdkController.dispose();
+    _pairingSub?.cancel();
+    if (_armed) {
+      _hostController.dispose();
+      _portController.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _start() async {
+  Future<void> _connect() async {
     final scope = AppScope.of(context);
-    final ble = scope.ble;
-    setState(() => _busy = true);
-    await _saveSdkToken(scope);
-    try {
-      if (Platform.isAndroid) {
-        final statuses = await [
-          Permission.bluetoothAdvertise,
-          Permission.bluetoothConnect,
-        ].request();
-        final blocked = statuses.values.any(
-          (s) => s.isDenied || s.isPermanentlyDenied || s.isRestricted,
-        );
-        if (blocked) {
-          if (!mounted) return;
-          setState(() => _busy = false);
-          final permanently = statuses.values.any((s) => s.isPermanentlyDenied);
-          await _showPermissionSheet(permanently);
-          return;
-        }
-      }
-      await ble.start();
-    } on MissingPluginException {
-      // No permission plugin (tests, desktop): the manager reports what
-      // the native side can actually do.
-      await ble.start();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Persist the SDK token field (empty clears it) and apply it live.
-  ///
-  /// A storage failure must not block pairing: the token is optional, so
-  /// the wizard notes it and carries on.
-  Future<void> _saveSdkToken(AppScope scope) async {
-    final token = _sdkController.text.trim();
-    try {
-      if (token.isEmpty) {
-        await scope.sdkTokens.delete();
-      } else {
-        await scope.sdkTokens.save(token);
-      }
-      scope.service.setSdkToken(token.isEmpty ? null : token);
-    } catch (_) {
-      if (!mounted) return;
+    final host = _hostController.text.trim();
+    final port = int.tryParse(_portController.text.trim()) ?? 0;
+    if (host.isEmpty || port <= 0 || port > 65535) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save the SDK token; continuing without it.'),
-        ),
+        const SnackBar(content: Text('Enter a valid gateway host and port.')),
       );
+      return;
     }
-  }
-
-  Future<void> _showPermissionSheet(bool permanently) {
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Bluetooth permission needed',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'The companion advertises as your gadget so the Muse app '
-              'can find and provision it. Without nearby-device Bluetooth '
-              'access it cannot be discovered.',
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (permanently)
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      openAppSettings();
-                    },
-                    child: const Text('Open settings'),
-                  ),
-                if (permanently) const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Not now'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _stop() async {
     setState(() => _busy = true);
     try {
-      await AppScope.of(context).ble.stop();
-      _lastSetup = null;
-      _setupDetail = '';
+      await scope.settings.saveGateway(host, port);
+      await scope.service.setGateway(host, port);
+      scope.service.wake();
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _finish() async {
-    if (_leaving) return;
-    _leaving = true;
-    await AppScope.of(context).ble.stop();
-    if (mounted) {
-      Navigator.of(context).pop(true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final ble = AppScope.of(context).ble;
-    final state = ble.state;
+    final scope = AppScope.of(context);
+    final service = scope.service;
+    final theme = Theme.of(context);
+    final pairing = service.currentPairing;
+    final paired = service.paired && service.isRegistered;
+    final step = pairingStepIndex(service.hermesState, paired: paired);
     return HermesPage(
-      appBar: AppBar(title: const Text('Pair a Muse')),
+      appBar: AppBar(title: const Text('Pair with Hermes')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          _NameCard(name: ble.deviceName, active: ble.isActive),
-          const SizedBox(height: 16),
-          switch (state) {
-            BlePeripheralState.idle => _IdleCard(
-              busy: _busy,
-              sdkController: _sdkController,
-              onStart: _start,
-            ),
-            BlePeripheralState.starting => _WorkingCard(
-              label: _busy ? 'Requesting Bluetooth…' : 'Starting advertiser…',
-            ),
-            BlePeripheralState.advertising ||
-            BlePeripheralState.connected => _ProgressCard(
-              state: state,
-              lastSetup: _lastSetup,
-              detail: _setupDetail,
-              busy: _busy,
-              onStop: _stop,
-            ),
-            BlePeripheralState.done => _DoneCard(onFinish: _finish),
-            BlePeripheralState.error => _ErrorCard(
-              detail: ble.detail,
-              busy: _busy,
-              onRetry: _start,
-            ),
-            BlePeripheralState.unsupported => _UnsupportedCard(
-              detail: ble.detail,
-            ),
-          },
-        ],
-      ),
-    );
-  }
-}
-
-class _NameCard extends StatelessWidget {
-  const _NameCard({required this.name, required this.active});
-
-  final String name;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              if (active)
-                const SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              Icon(Icons.bluetooth, size: 28, color: theme.colorScheme.primary),
-            ],
-          ),
-          const SizedBox(width: 16),
-          Expanded(
+          HermesBubble(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text('Hermes gateway', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _hostController,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Gateway host',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.dns_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _portController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Gateway port',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.numbers_outlined),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _connect,
+                  icon: const Icon(Icons.link),
+                  label: Text(_busy ? 'Connecting…' : 'Connect'),
+                ),
+                const SizedBox(height: 8),
                 Text(
-                  'This phone advertises as',
+                  'Default gateway: 100.68.208.113:8765',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.outline,
                   ),
                 ),
-                SelectableText(
-                  name,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.primary,
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (paired)
+            _PairedCard(deviceName: service.deviceName, deviceId: service.deviceId)
+          else if (pairing != null) ...[
+            HermesBubble(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  Text(
+                    'Pairing code',
+                    style: theme.textTheme.titleMedium,
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    pairing.code,
+                    style: theme.textTheme.displayMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 4,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Approve this code in Hermes on the gateway host, '
+                    'then this screen updates on its own.',
+                    textAlign: TextAlign.center,
+                  ),
+                  if (pairing.command.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SelectableText(
+                      pairing.command,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ] else
+            HermesBubble(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  if (step == 1) ...[
+                    const CircularProgressIndicator(),
+                    const SizedBox(width: 16),
+                  ] else
+                    Icon(Icons.hourglass_empty,
+                        color: theme.colorScheme.outline),
+                  if (step != 1) const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      step == 1
+                          ? 'Connecting to the gateway…'
+                          : service.statusDetail.isNotEmpty
+                          ? service.statusDetail
+                          : 'Waiting for a pairing code… approve it in Hermes when it appears.',
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          HermesBubble(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('How pairing works', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                const _Step('Enter the gateway host and port, then Connect.'),
+                const _Step('This phone enrolls with a device key it generates and keeps.'),
+                const _Step('Hermes shows a pairing code here — approve it on the gateway host.'),
+                const _Step('Once approved, the companion connects and chats with Hermes.'),
+                if (service.deviceId != null) ...[
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    'Device: ${service.deviceName} (${service.deviceId})',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
               ],
             ),
           ),
@@ -331,57 +243,40 @@ class _NameCard extends StatelessWidget {
   }
 }
 
-class _IdleCard extends StatelessWidget {
-  const _IdleCard({
-    required this.busy,
-    required this.sdkController,
-    required this.onStart,
-  });
+class _PairedCard extends StatelessWidget {
+  const _PairedCard({required this.deviceName, this.deviceId});
 
-  final bool busy;
-  final TextEditingController sdkController;
-  final Future<void> Function() onStart;
+  final String deviceName;
+  final String? deviceId;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return HermesBubble(
       padding: const EdgeInsets.all(20),
+      color: theme.colorScheme.primaryContainer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('How pairing works', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 12),
-          const _Step('Start advertising below.'),
-          const _Step('Open the Muse app and add a gadget.'),
-          const _Step('Pick this phone from the list and approve.'),
-          const _Step('Credentials are verified, then saved securely.'),
-          const SizedBox(height: 16),
-          TextField(
-            controller: sdkController,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'SDK token (optional)',
-              helperText:
-                  'From gadgets.muse.ai — only for developer gadget features.',
-              helperMaxLines: 2,
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.key_outlined),
-            ),
+          Row(
+            children: [
+              Icon(Icons.check_circle, size: 32, color: theme.colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('Paired!', style: theme.textTheme.headlineSmall),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            deviceId == null
+                ? 'This phone is paired with Hermes as $deviceName.'
+                : 'This phone is paired with Hermes as $deviceName ($deviceId).',
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: busy ? null : onStart,
-            icon: busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.bluetooth_searching),
-            label: Text(busy ? 'Starting…' : 'Start pairing'),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Show my companion'),
           ),
         ],
       ),
@@ -402,312 +297,7 @@ class _Step extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('•  ', style: Theme.of(context).textTheme.bodyMedium),
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkingCard extends StatelessWidget {
-  const _WorkingCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(width: 16),
-          Text(label, style: Theme.of(context).textTheme.bodyLarge),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({
-    required this.state,
-    required this.lastSetup,
-    required this.detail,
-    required this.busy,
-    required this.onStop,
-  });
-
-  final BlePeripheralState state;
-  final SetupEventKind? lastSetup;
-  final String detail;
-  final bool busy;
-  final Future<void> Function() onStop;
-
-  static const _labels = [
-    'Waiting for the Muse app',
-    'Secure handshake',
-    'Receiving credentials',
-    'Verifying and saving',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final index = pairingStepIndex(state, lastSetup);
-    final failed =
-        lastSetup == SetupEventKind.failed ||
-        lastSetup == SetupEventKind.wifiFailed;
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            state == BlePeripheralState.connected
-                ? 'Muse app connected'
-                : 'Advertising — open the Muse app',
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < _labels.length; i++)
-            _ProgressRow(
-              label: _labels[i],
-              done: i < index,
-              active: i == index && !failed,
-              failed: i == index && failed,
-            ),
-          if (failed && detail.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              _friendlyDetail(detail),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: busy ? null : onStop,
-            icon: const Icon(Icons.stop),
-            label: const Text('Stop'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _friendlyDetail(String detail) {
-    return switch (detail) {
-      'provision_unauthorized' =>
-        'The Muse app sent credentials the API rejected.',
-      'provision_verify_failed' =>
-        'Could not reach the Muse API to verify. Check the connection.',
-      'provision_commit_failed' => 'Could not save the pairing.',
-      'wifi_failed' => 'This phone is offline.',
-      'error_pairing_invalid_hello' =>
-        'The Muse app sent an incompatible handshake — update both apps.',
-      'error_pairing_decrypt' =>
-        'Handshake encryption mismatch. Stop and try pairing again.',
-      'error_pairing_confirm_required' =>
-        'Confirm the pairing in the Muse app, then retry.',
-      'error_missing_credentials' =>
-        'The Muse app did not send login credentials.',
-      'error_encryption_required' => 'The link dropped its encryption.',
-      'error_unknown_action' =>
-        'The Muse app sent something unexpected ($detail).',
-      _ => detail,
-    };
-  }
-}
-
-class _ProgressRow extends StatelessWidget {
-  const _ProgressRow({
-    required this.label,
-    required this.done,
-    required this.active,
-    required this.failed,
-  });
-
-  final String label;
-  final bool done;
-  final bool active;
-  final bool failed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final Widget icon;
-    if (done) {
-      icon = Icon(
-        Icons.check_circle,
-        color: theme.colorScheme.primary,
-        size: 20,
-      );
-    } else if (failed) {
-      icon = Icon(Icons.error, color: theme.colorScheme.error, size: 20);
-    } else if (active) {
-      icon = SizedBox(
-        width: 18,
-        height: 18,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: theme.colorScheme.primary,
-        ),
-      );
-    } else {
-      icon = Icon(
-        Icons.circle_outlined,
-        color: theme.colorScheme.outline,
-        size: 20,
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: done || active || failed
-                  ? theme.colorScheme.onSurface
-                  : theme.colorScheme.outline,
-              fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DoneCard extends StatelessWidget {
-  const _DoneCard({required this.onFinish});
-
-  final Future<void> Function() onFinish;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      color: theme.colorScheme.primaryContainer,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.check_circle,
-                size: 32,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text('Paired!', style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Credentials verified and saved. The companion is connecting to your Muse now.',
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: onFinish,
-            child: const Text('Show my companion'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({
-    required this.detail,
-    required this.busy,
-    required this.onRetry,
-  });
-
-  final String detail;
-  final bool busy;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      color: theme.colorScheme.errorContainer,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.error_outline,
-                color: theme.colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Pairing failed',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onErrorContainer,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            detail.isEmpty ? 'Bluetooth could not start.' : detail,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onErrorContainer,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: busy ? null : onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Try again'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UnsupportedCard extends StatelessWidget {
-  const _UnsupportedCard({required this.detail});
-
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return HermesBubble(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bluetooth_disabled, color: theme.colorScheme.outline),
-              const SizedBox(width: 8),
-              Text('Not available', style: theme.textTheme.titleMedium),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            detail.isEmpty
-                ? 'BLE advertising is not available on this device.'
-                : detail,
-            style: theme.textTheme.bodyMedium,
-          ),
+          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
         ],
       ),
     );

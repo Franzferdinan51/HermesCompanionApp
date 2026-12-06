@@ -14,11 +14,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_companion/app/ble_peripheral.dart';
 import 'package:hermes_companion/app/chat.dart';
 import 'package:hermes_companion/app/model.dart';
 import 'package:hermes_companion/app/storage.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
 import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:hermes_companion/ui/home_tabs.dart';
 import 'package:hermes_companion/ui/hermes_theme.dart';
@@ -32,23 +30,18 @@ void main() {
     final settings = await SettingsStore.init();
     final presentation = PresentationState(settings: settings.loadSettings());
     final service = GadgetService(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
       commands: const {},
       runCommand: (_, _, _) async => {'ok': true},
-      pairingStore: MemoryPairingStore(),
       version: '0.1.0',
-    );
-    final ble = BlePeripheralManager(
-      identity: const Identity('02:aa:bb:cc:dd:ee'),
-      pairingStore: MemoryPairingStore(),
-      version: '0.1.0',
+      credentialStore: MemoryHermesCredentialStore(),
+      host: '127.0.0.1',
+      port: 1,
     );
     final chat = ChatHistory();
     return _TestHarness(
       service: service,
       presentation: presentation,
       settings: settings,
-      ble: ble,
       chat: chat,
     );
   }
@@ -221,31 +214,26 @@ class _TestHarness {
     required this.service,
     required this.presentation,
     required this.settings,
-    required this.ble,
     required this.chat,
   });
 
   final GadgetService service;
   final PresentationState presentation;
   final SettingsStore settings;
-  final BlePeripheralManager ble;
   final ChatHistory chat;
 
   Widget get widget => AppScope(
         service: service,
         presentation: presentation,
         settings: settings,
-        ble: ble,
-        chat: chat,
-        sdkTokens: SecureSdkTokenStore(),
-        child: const MaterialApp(
+          chat: chat,
+          child: const MaterialApp(
           home: HomeTabs(),
         ),
       );
 
   Future<void> dispose() async {
     await service.stop();
-    await ble.dispose();
     chat.close();
     presentation.close();
   }

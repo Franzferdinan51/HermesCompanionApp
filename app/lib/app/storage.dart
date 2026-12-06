@@ -14,7 +14,7 @@
 //
 // App-layer persistence for the companion app.
 //
-// Bridges the gadget stack's storage abstractions (PairingStore, Identity) and
+// Bridges the Hermes gadget credential store (in src/gadget/hermes) and
 // the settings surface to Flutter's secure/plain storage backends. The pairing
 // record holds secrets, so it lives in flutter_secure_storage; settings and the
 // last caption are non-secret and live in shared_preferences.
@@ -23,63 +23,14 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:hermes_companion/src/gadget/identity.dart';
-import 'package:hermes_companion/src/gadget/service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'approval_service.dart';
 import 'model.dart';
 
-const String _pairingKey = 'muse_pairing_record';
-const String _identityKey = 'muse_identity_mac';
-const String _sdkTokenKey = 'muse_sdk_token';
 const String _settingsPrefix = 'muse_settings_';
 const String _statusKey = 'muse_last_status';
 const String _introKey = 'muse_intro_sent';
-
-/// PairingStore backed by encrypted device storage.
-class SecurePairingStore implements PairingStore {
-  SecurePairingStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
-
-  @override
-  Future<Map<String, Object?>?> load() async {
-    final raw = await _storage.read(key: _pairingKey);
-    if (raw == null || raw.isEmpty) return null;
-    final decoded = json.decode(raw) as Map<String, dynamic>;
-    return decoded.cast<String, Object?>();
-  }
-
-  @override
-  Future<void> save(Map<String, Object?> pairing) async {
-    await _storage.write(key: _pairingKey, value: json.encode(pairing));
-  }
-
-  @override
-  Future<void> delete() async {
-    await _storage.delete(key: _pairingKey);
-  }
-}
-
-/// Optional gadgets.muse.ai SDK token, kept in encrypted storage.
-///
-/// Community gadgets pair and run without one; when set, the service
-/// reports it on token refresh so API-side gadget features light up.
-class SecureSdkTokenStore {
-  SecureSdkTokenStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
-
-  Future<String?> load() => _storage.read(key: _sdkTokenKey);
-
-  Future<void> save(String token) =>
-      _storage.write(key: _sdkTokenKey, value: token);
-
-  Future<void> delete() => _storage.delete(key: _sdkTokenKey);
-}
 
 const String _openRouterKeyKey = 'muse_openrouter_api_key';
 
@@ -128,28 +79,6 @@ class HomeSecretsStore {
       _storage.write(key: _mqttPasswordKey, value: password);
 
   Future<void> deleteMqttPassword() => _storage.delete(key: _mqttPasswordKey);
-}
-
-/// A stable device identity persisted across upgrades and unpairings.
-class PersistentIdentity {
-  PersistentIdentity(this._identity);
-
-  final Identity _identity;
-
-  Identity get identity => _identity;
-
-  static Future<PersistentIdentity> loadOrCreate(
-    FlutterSecureStorage storage,
-  ) async {
-    final saved = await storage.read(key: _identityKey);
-    final mac = (saved != null && saved.isNotEmpty && isValidIdentityMac(saved))
-        ? saved
-        : generateMac();
-    if (saved == null || saved != mac) {
-      await storage.write(key: _identityKey, value: mac);
-    }
-    return PersistentIdentity(Identity(mac));
-  }
 }
 
 /// Non-secret settings and the last caption, persisted via shared_preferences.
@@ -377,6 +306,15 @@ class SettingsStore {
         l();
       } catch (_) {}
     }
+  }
+
+  String? loadGatewayHost() => _prefs.getString('hermes_gateway_host');
+
+  int? loadGatewayPort() => _prefs.getInt('hermes_gateway_port');
+
+  Future<void> saveGateway(String host, int port) async {
+    await _prefs.setString('hermes_gateway_host', host);
+    await _prefs.setInt('hermes_gateway_port', port);
   }
 
   String loadStatus() => _prefs.getString(_statusKey) ?? '';
