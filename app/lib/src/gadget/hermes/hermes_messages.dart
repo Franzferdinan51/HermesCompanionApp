@@ -246,6 +246,40 @@ class HermesActionMessage extends HermesMessage {
   final Map<String, Object?> args;
 }
 
+/// One entry of the profile roster the gateway offers this device
+/// (welcome `profiles` / `profiles` push): the profile [id] the wire
+/// routes on and its display [name]. Mirrors adapter.py's roster
+/// dicts (`{"id": p.name, "name": _profile_label(p)}`).
+class HermesProfileEntry {
+  const HermesProfileEntry({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HermesProfileEntry && other.id == id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+
+  @override
+  String toString() => 'HermesProfileEntry($id, $name)';
+}
+
+/// Parses a wire roster (list of `{id, name}` maps) into entries,
+/// dropping malformed rows. A missing name falls back to the id.
+List<HermesProfileEntry> parseProfileRoster(Object? value) => [
+  for (final e in value as List? ?? const [])
+    if (e is Map && (e['id'] as String? ?? '').isNotEmpty)
+      HermesProfileEntry(
+        id: e['id'] as String,
+        name: ((e['name'] as String?)?.isNotEmpty ?? false)
+            ? e['name'] as String
+            : e['id'] as String,
+      ),
+];
+
 /// The offered profile roster changed (or arrived after welcome).
 class HermesProfilesMessage extends HermesMessage {
   const HermesProfilesMessage(super.raw, {required this.profiles});
@@ -522,6 +556,8 @@ Map<String, Object?> buildHello({
   Map<String, Object?> sensors = const {},
   String? profile,
   String? accessToken,
+  Map<String, String> thumbs = const {},
+  String? faceHash,
 }) => {
   'type': 'hello',
   'proto': 1,
@@ -534,6 +570,10 @@ Map<String, Object?> buildHello({
   'sensors': sensors,
   'profile': ?profile,
   'token': ?accessToken,
+  // The profile-thumbnail hashes the device already holds, so the
+  // gateway only sends the ones that changed (hub.py DeviceSession).
+  if (thumbs.isNotEmpty) 'thumbs': thumbs,
+  'face': ?faceHash,
 };
 
 /// Enrollment auth: send the device key itself (first contact only).

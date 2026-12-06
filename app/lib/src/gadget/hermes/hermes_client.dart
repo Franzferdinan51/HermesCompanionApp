@@ -98,13 +98,15 @@ class HermesGadgetClient {
     this.actions = const [],
     this.sensors = const {},
     this.profile,
+    Map<String, String> initialThumbs = const {},
     this.accessToken,
     HermesCredentialStore? credentialStore,
     HermesSocketConnector? socketConnector,
     this.initialBackoff = const Duration(seconds: 1),
     this.maxBackoff = const Duration(seconds: 60),
   }) : _store = credentialStore ?? SecureHermesCredentialStore(),
-       _connectSocket = socketConnector ?? _defaultConnect;
+       _connectSocket = socketConnector ?? _defaultConnect,
+       _thumbHashes = Map<String, String>.of(initialThumbs);
 
   final String deviceName;
   final String host;
@@ -122,7 +124,9 @@ class HermesGadgetClient {
   /// Sensor snapshot sent in hello and with `state` reports.
   final Map<String, Object?> sensors;
 
-  /// Profile to request in hello, when profile switching is in play.
+  /// Profile to request in hello on the first connection (the last
+  /// chosen profile, restored by the app layer). Later reconnects
+  /// request the session's current profile instead.
   final String? profile;
 
   /// Optional gateway access token (hello `token`), when configured.
@@ -145,6 +149,12 @@ class HermesGadgetClient {
   final _chatEvents = StreamController<HermesChatEvent>.broadcast();
   final _pairing = StreamController<HermesPairingMessage?>.broadcast();
   final _binaryFrames = StreamController<HermesBinaryFrame>.broadcast();
+  final _profileRoster = StreamController<List<HermesProfileEntry>>.broadcast();
+  final _profileUpdates = StreamController<HermesProfileMessage>.broadcast();
+
+  String? _currentProfile;
+  List<HermesProfileEntry> _roster = const [];
+  final Map<String, String> _thumbHashes;
 
   HermesConnectionState _state = HermesConnectionState.disconnected;
   HermesDeviceIdentity? _identity;
@@ -194,6 +204,37 @@ class HermesGadgetClient {
 
   /// The pairing code currently on offer, if any.
   HermesPairingMessage? get currentPairing => _currentPairing;
+
+  /// The profile the gateway says is answering this device now
+  /// (welcome `profile` / `profile` confirmation); null until the
+  /// gateway names one (switching off, or not welcomed yet).
+  String? get currentProfile => _currentProfile;
+
+  /// The roster of profiles this device may switch to, as last sent
+  /// by the gateway (welcome or `profiles` push). Empty when profile
+  /// switching is off.
+  List<HermesProfileEntry> get profileRoster => List.unmodifiable(_roster);
+
+  /// Roster updates (welcome + `profiles` pushes).
+  Stream<List<HermesProfileEntry>> get profiles => _profileRoster.stream;
+
+  /// Profile confirmations/refusals (`profile` messages): a null
+  /// `error` on the message means the switch took effect.
+  Stream<HermesProfileMessage> get profileUpdates => _profileUpdates.stream;
+
+  /// Thumbnail hashes the device holds, sent in hello so the gateway
+  /// only re-sends changed thumbnails.
+  Map<String, String> get thumbHashes => Map.unmodifiable(_thumbHashes);
+
+  /// Records that the device now holds [profile]'s thumbnail [hash]
+  /// (or forgets it when [hash] is null).
+  void recordThumbHash(String profile, String? hash) {
+    if (hash == null) {
+      _thumbHashes.remove(profile);
+    } else {
+      _thumbHashes[profile] = hash;
+    }
+  }
 
   /// Starts the connect/reconnect loop. Idempotent.
   Future<void> start() async {
@@ -264,7 +305,8 @@ class HermesGadgetClient {
         caps: caps,
         actions: actions,
         sensors: sensors,
-        profile: profile,
+        profile: _currentProfile ?? profile,
+        thumbs: _thumbHashes,
         accessToken: accessToken,
       ),
     );
@@ -350,6 +392,8 @@ class HermesGadgetClient {
           _sendJson(buildAuthKey(identity.keyBase64));
         }
       case HermesWelcomeMessage m:
+        if (m.profile != null) _currentProfile = m.profile;
+        if (m.profiles.isNotEmpty) _setRoster(m.profiles);
         _sessionId = m.session;
         _heartbeatSeconds = m.heartbeatSeconds < 5 ? 5 : m.heartbeatSeconds;
         _paired = m.paired;
@@ -372,6 +416,15 @@ class HermesGadgetClient {
           _setState(HermesConnectionState.pairing);
         }
         _emit(message);
+      case HermesProfilesMessage m:
+        _setRoster(m.profiles);
+        _emit(message);
+      case HermesProfileMessage m:
+        if (m.error == null && m.profile != null) {
+          _currentProfile = m.profile;
+        }
+        if (!_profileUpdates.isClosed) _profileUpdates.add(m);
+        _emit(message);
       case HermesPingMessage m:
         _sendJson(buildPong(m.ts));
         _emit(message);
@@ -393,6 +446,16 @@ class HermesGadgetClient {
       _ => null,
     };
     if (event != null && !_chatEvents.isClosed) _chatEvents.add(event);
+  }
+
+  void _setRoster(List<Map<String, Object?>> raw) {
+    _roster = parseProfileRoster(raw);
+    // Thumbnails of profiles no longer offered are forgotten, the
+    // same rule the gateway applies to its side of the roster.
+    _thumbHashes.removeWhere((profile, _) => !_roster.any((e) => e.id == profile));
+    if (!_profileRoster.isClosed) {
+      _profileRoster.add(List.unmodifiable(_roster));
+    }
   }
 
   void _setPairing(HermesPairingMessage? pairing) {
@@ -548,5 +611,7 @@ class HermesGadgetClient {
     await _chatEvents.close();
     await _pairing.close();
     await _binaryFrames.close();
+    await _profileRoster.close();
+    await _profileUpdates.close();
   }
 }

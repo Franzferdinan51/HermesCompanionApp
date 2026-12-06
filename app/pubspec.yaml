@@ -2,7 +2,7 @@ name: hermes_companion
 description: "Hermes Companion - a full-color Hermes gadget companion app for Android, built on the Hermes Gadget SDK."
 publish_to: 'none'
 
-version: 0.2.0+2
+version: 0.2.1+3
 
 environment:
   sdk: ^3.11.1

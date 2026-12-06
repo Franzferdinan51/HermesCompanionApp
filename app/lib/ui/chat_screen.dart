@@ -40,6 +40,7 @@ import '../app/share_intake.dart';
 import '../src/gadget/service.dart';
 import 'canvas_screen.dart';
 import 'live_screen.dart';
+import 'profile_picker.dart';
 import 'hermes_theme.dart';
 import 'scope.dart';
 import '../app/captions.dart';
@@ -61,6 +62,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   StreamSubscription<ConnectionState>? _connectionSub;
   StreamSubscription<void>? _chatSub;
+  StreamSubscription<void>? _profileSub;
   ConnectionState _connection = ConnectionState.unpaired;
   bool _listening = false;
   bool _capturing = false;
@@ -113,6 +115,10 @@ class _ChatScreenState extends State<ChatScreen> {
       // Agent reachability changed: flush queued messages when back online.
       _maybeFlush();
     });
+    _profileSub?.cancel();
+    _profileSub = scope.service.onProfileState.listen((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   /// One-time: restore persisted history, then debounce-save on changes.
@@ -144,6 +150,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _store?.save();
     _chatSub?.cancel();
     _connectionSub?.cancel();
+    _profileSub?.cancel();
     _connectivitySub?.cancel();
     ShareIntake.instance.dispose();
     _controller.dispose();
@@ -725,7 +732,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
-    final agent = scope.service.agentName;
+    final agent = scope.service.currentProfileName ?? scope.service.agentName;
     final orientation = MediaQuery.orientationOf(context);
     if (_lastOrientation != null && _lastOrientation != orientation) {
       // Rotated: if the list was at (or near) the bottom, re-pin it to
@@ -774,6 +781,11 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Switch profile',
+            icon: const Icon(Icons.switch_account_outlined),
+            onPressed: () => showProfilePicker(context, scope.service),
+          ),
           IconButton(
             tooltip: 'Say it again',
             icon: const Icon(Icons.replay),
