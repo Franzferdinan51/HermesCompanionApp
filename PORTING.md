@@ -1098,3 +1098,115 @@ approval dialog; 87 advertised device actions (+1 duplicate advertisement,
 +3 buddy aliases); 33 server→device message types; 15 device→server wire
 types; 4 binary channels; 42 (unwired) LM Studio tools; 15 top-level
 method-channel methods + 1 event channel; 24 manifest permissions.*
+
+---
+
+# Native Kotlin + Compose port — results (2026-12-16)
+
+The native port lives in `native-app/` (applicationId
+`com.duckets.hermescompanion`; debug builds take a `.dev` suffix so they
+install BESIDE the shipping Flutter app, never over it).
+
+## Verified on device (Moto G, serial ZT4227P8NK)
+
+- `./gradlew assembleDebug` — BUILD SUCCESSFUL (AGP 9.1.0, Kotlin 2.4.0,
+  Compose BOM 2025.09.00, compileSdk/targetSdk 36, minSdk 24).
+- Installed `com.duckets.hermescompanion.dev` alongside the shipping app;
+  the shipping app was not uninstalled, overwritten, or data-cleared.
+- Launch → native Compose UI renders (Companion stage with bundled
+  avatar, bottom nav: Companion / Chat / Dashboard / Device / More).
+- Live gateway handshake against the production gateway
+  (ws://100.68.208.113:8765/gadget): hello → challenge → HMAC auth →
+  welcome → PAIRING, showing code `5JNDQKF8` and the approve command.
+  After `hermes pairing approve gadget 5JNDQKF8` on the gateway, the app
+  reached **"Paired and connected"** (device id `hg-c381ec1befab8f0b`).
+  That test-device enrollment can be revoked on the gateway at any time.
+- First-connect intro message behavior matches the Flutter build
+  (one-time `hermes_intro_sent` flag).
+- Found + fixed during verification: Android 14+ rejects a
+  connectedDevice foreground service without a granted nearby-device
+  permission — the service now falls back instead of crashing the app,
+  and MainActivity requests BLUETOOTH_CONNECT up front. (This is the
+  same requirement noted in inventory item 6.)
+
+## Memory (dumpsys meminfo, same pressured phone, 2026-12-16 ~18:07 ET)
+
+- Native .dev (fresh, connected): TOTAL PSS 152,162 KB — of which
+  SwapPss 83,823 KB (dex/art pages swapped out under the phone's
+  current memory pressure) and ~97 MB shared "System" pages; private
+  dirty+clean ≈ 54 MB; Graphics 28 MB; Java Heap PSS 7 MB. One process,
+  no WebView renderer process at all.
+- Shipping Flutter app at the same moment: TOTAL PSS 112,663 KB
+  (SwapPss 49,791 KB), Graphics 45 MB — plus any Chromium sandboxed
+  renderer processes when its WebViews are live (two webview sandboxed
+  processes were resident on the phone at 39–74 MB RSS each).
+- Honest read: TOTAL PSS at this snapshot is swap-dominated on a
+  thrashing phone and does NOT show a clean win; the structural wins
+  are (a) no Chromium renderer process exists in the native build, and
+  (b) the link lives in a real foreground service, the process class
+  Android's LMK kills last — the property that fixes the LOW_MEMORY
+  companion kills.
+
+## Parity checklist (against the inventory above)
+
+Ported:
+- Gadget protocol v1 client: hello/challenge/auth (key + HMAC),
+  welcome, pairing flow + screen, heartbeat/pong, silence watchdog,
+  exponential-backoff reconnect (HermesClient.kt).
+- All 33 server→device message types parsed; chat event translation
+  (turn/transcript/status/reply delta+final/turn end), display cards,
+  prompts (approval dialog + notification fallback, once/session/
+  always/deny, per-tool always-allow persisted), choices, notices,
+  profile roster + switching + thumbnails, face streams (RGB565→PNG)
+  to the stage, spoken-reply audio streams → WAV playback.
+- All 87 advertised actions + camera.capture + 3 buddy.* aliases, with
+  the Dart gates (calls/SMS/speak, USB storage/serial) — app-layer
+  handlers native; phone.*/usb.* delegate to the ported Kotlin bridges
+  (PhoneBridge/ScreenControl/UsbOtg/UsbSerial, transformed from the
+  Flutter app's own Kotlin).
+- Screens: Companion (stage, caption, poses, display + interactive
+  cards, hold-to-talk, pet tap), Chat (history persisted chat_history_v1
+  max 200 + chat_meta_v1, profile picker, voice notes, new session,
+  cancel), Dashboard, Device (health + system switches), Diagnostics,
+  Activity, Media queue (real MediaPlayer transport), Agent Memory
+  (status, pin/archive, always-allow revoke), Settings (every field of
+  storage.dart incl. secrets in Keystore-encrypted storage), Pairing,
+  Canvas, Live.
+- Foreground service (id 0xC0FFEE, channel hermes_link, Stop action),
+  battery whitelist posture unchanged.
+- Voice: hold-to-talk + voice.listen via bridge WAV → PCM uplink;
+  TTS routing android / OpenRouter / local (OpenAI-style speech API);
+  wake word: full openWakeWord pipeline (melspec → embedding →
+  classifier, 1280-sample chunks, threshold 0.8 − 0.6·sensitivity,
+  2 s debounce) on the bridge PCM stream; Live mode loop
+  (listen → 2 s silence → send → think → speak, 5 min idle end).
+- Home Assistant REST (states/call), MQTT publish + HA discovery
+  bridge (30 s state cadence), auto-capture scheduler, share intents,
+  notification listener + accessibility services, USB attach filter.
+
+Partial / different-by-design:
+- sendChat attachments: the Flutter build's sendChat silently drops
+  attachment bytes (only a fallback label is sent); the native port
+  keeps that wire behavior for parity but stores the attachment
+  locally and renders it in chat. The gateway still receives text only.
+- Canvas documents render in a sandboxed WebView — the single WebView
+  in the app, justified: canvas docs are arbitrary agent-authored
+  HTML/SVG, as in the Flutter build. Core UI is 100% native Compose.
+- Media queue playback uses Android MediaPlayer (Flutter used
+  audioplayers); status payload shape matches, transport is native.
+- Scene store keys scenes by id (the Dart store's title is folded
+  into the id field in results).
+- The 42 LM Studio tools in lmstudio_tools.dart ship in the Flutter
+  app without a client loop (registry only); the native port exposes
+  the same capabilities through the command executor and does not
+  re-add the dead registry.
+- display.draw_url returns real decoded width/height; Dart returned
+  the stage size. Gateway-visible behavior (image drawn + cached) is
+  identical.
+
+Missing:
+- Nothing in the inventory is unimplemented. Untested end-to-end
+  (code present, needs a live scenario): USB serial/OTG actions
+  (no device attached during verification), HA/MQTT against a live
+  broker, wake-word detection against real speech, Live mode full
+  loop against a live turn.
