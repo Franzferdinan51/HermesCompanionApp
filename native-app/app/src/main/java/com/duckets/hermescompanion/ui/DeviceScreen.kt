@@ -46,7 +46,7 @@ fun DeviceScreen(app: HermesNativeApp) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Device", style = MaterialTheme.typography.headlineSmall)
-        Card(Modifier.fillMaxWidth()) {
+        HermesCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Health", style = MaterialTheme.typography.titleMedium)
                 val h = health
@@ -58,15 +58,15 @@ fun DeviceScreen(app: HermesNativeApp) {
                     Text("OS: ${h.optString("os")}")
                     Text("App: ${h.optString("app_version")}")
                 }
-                Button(onClick = { health = CompanionHealth(context, "0.2.1-native.1").health() }) {
+                HermesButton(onClick = { health = CompanionHealth(context, "0.2.1-native.1").health() }) {
                     Text("Refresh")
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        HermesCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("System switches", style = MaterialTheme.typography.titleMedium)
-                Button(
+                HermesButton(
                     onClick = {
                         val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                             .setData(Uri.parse("package:${context.packageName}"))
@@ -74,19 +74,19 @@ fun DeviceScreen(app: HermesNativeApp) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Battery exemption (keep the link alive)") }
-                Button(
+                HermesButton(
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Notification access") }
-                Button(
+                HermesButton(
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Screen control (accessibility)") }
-                Button(
+                HermesButton(
                     onClick = {
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                             .setData(Uri.parse("package:${context.packageName}"))
@@ -94,7 +94,7 @@ fun DeviceScreen(app: HermesNativeApp) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("App settings & permissions") }
-                Button(
+                HermesButton(
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
                     },

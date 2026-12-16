@@ -58,7 +58,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
             SettingsCard("Gateway") {
                 OutlinedTextField(host, { host = it }, label = { Text("Host") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(port, { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
-                Button(onClick = {
+                HermesButton(onClick = {
                     app.settings.saveGateway(host.trim(), port.toIntOrNull() ?: 8765)
                     app.service.restart()
                 }) { Text("Save & reconnect") }
@@ -72,7 +72,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("system", "light", "dark").forEach { theme ->
-                        Button(onClick = {
+                        HermesButton(onClick = {
                             app.settings.updateSettings { s -> s.copy(theme = theme) }
                         }) { Text(theme) }
                     }
@@ -114,7 +114,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = {
+                HermesButton(onClick = {
                     if (openRouterKey.isEmpty()) app.secure.delete(SecureStore.KEY_OPENROUTER_API_KEY)
                     else app.secure.write(SecureStore.KEY_OPENROUTER_API_KEY, openRouterKey)
                 }) { Text("Save API key") }
@@ -133,7 +133,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
             SettingsCard("Camera") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("back", "front").forEach { facing ->
-                        Button(onClick = {
+                        HermesButton(onClick = {
                             app.settings.updateSettings { s -> s.copy(cameraFacing = facing) }
                         }) { Text(facing) }
                     }
@@ -177,7 +177,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = {
+                HermesButton(onClick = {
                     if (haToken.isEmpty()) app.secure.delete(SecureStore.KEY_HOME_ASSISTANT_TOKEN)
                     else app.secure.write(SecureStore.KEY_HOME_ASSISTANT_TOKEN, haToken)
                 }) { Text("Save token") }
@@ -215,7 +215,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = {
+                HermesButton(onClick = {
                     if (mqttPassword.isEmpty()) app.secure.delete(SecureStore.KEY_MQTT_PASSWORD)
                     else app.secure.write(SecureStore.KEY_MQTT_PASSWORD, mqttPassword)
                 }) { Text("Save password") }
@@ -250,7 +250,7 @@ fun SettingsScreen(app: HermesNativeApp, onBack: () -> Unit) {
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    HermesCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()

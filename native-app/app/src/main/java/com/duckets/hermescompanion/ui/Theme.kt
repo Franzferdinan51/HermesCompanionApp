@@ -8,24 +8,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Port of hermes_theme.dart: deep indigo surfaces with gold accents —
- * the Hermes brand pairing from the Flutter build.
+ * Port of hermes_theme.dart — the exact palette of the Flutter build:
+ * deep indigo primary, gold accent, ink backdrop, night surfaces,
+ * mist light surfaces.
  */
-val HermesIndigo = Color(0xFF2A2356)
-val HermesIndigoDark = Color(0xFF17142E)
-val HermesIndigoLight = Color(0xFF4A4390)
-val HermesGold = Color(0xFFD4A24E)
-val HermesGoldLight = Color(0xFFF0C878)
+val HermesIndigo = Color(0xFF5A3FD4)
+val HermesIndigoDeep = Color(0xFF2A1A6E)
+val HermesGold = Color(0xFFD9A441)
+val HermesInk = Color(0xFF0A0618)
+val HermesNight = Color(0xFF150E2E)
+val HermesCardDark = Color(0xFF221650)
+val HermesMist = Color(0xFFF5F1E8)
+val HermesInputDark = Color(0xFF1E1745)
+val HermesLavender = Color(0xFF9D8BFF)
+val HermesIndigoLight = Color(0xFF9D8BFF)
 
 private val DarkColors = darkColorScheme(
-    primary = HermesGold,
-    onPrimary = Color(0xFF1A1405),
-    secondary = HermesGoldLight,
-    background = HermesIndigoDark,
-    onBackground = Color(0xFFEDEAF6),
-    surface = HermesIndigo,
-    onSurface = Color(0xFFEDEAF6),
-    surfaceVariant = HermesIndigoLight,
+    primary = HermesIndigo,
+    onPrimary = Color.White,
+    secondary = HermesGold,
+    onSecondary = Color(0xFF1A1405),
+    background = HermesInk,
+    onBackground = HermesMist,
+    surface = HermesNight,
+    onSurface = HermesMist,
+    surfaceVariant = HermesCardDark,
     onSurfaceVariant = Color(0xFFCFC9E8),
 )
 
@@ -33,11 +40,11 @@ private val LightColors = lightColorScheme(
     primary = HermesIndigo,
     onPrimary = Color.White,
     secondary = HermesGold,
-    background = Color(0xFFF4F1FA),
+    background = HermesMist,
     onBackground = Color(0xFF1D1936),
     surface = Color.White,
     onSurface = Color(0xFF1D1936),
-    surfaceVariant = Color(0xFFE4DEF3),
+    surfaceVariant = Color(0xFFE9E2D5),
     onSurfaceVariant = Color(0xFF4A4470),
 )
 

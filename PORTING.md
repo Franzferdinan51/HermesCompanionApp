@@ -1210,3 +1210,54 @@ Missing:
   (no device attached during verification), HA/MQTT against a live
   broker, wake-word detection against real speech, Live mode full
   loop against a live turn.
+
+## Design parity pass (2026-12-16 evening, owner feedback)
+
+The first native build used a default Material scaffold (bottom
+navigation bar, stock palette) — rejected by the owner: a port
+carries the LOOK too. The UI was restyled from hermes_theme.dart and
+screenshots of the running Flutter app:
+
+- Exact palette: indigo #5A3FD4, deep indigo #2A1A6E, gold #D9A441,
+  ink #0A0618, night #150E2E, card #221650, mist #F5F1E8, input fill
+  #1E1745.
+- Full-screen glossy bubble backdrop (the app's own
+  hermes-bg-glossy.png) behind every screen; transparent scaffold.
+- Floating bubble top bar (gradient + gloss band + white 22% border):
+  circular menu button, glossy logo, dashboard pulse button, white
+  bold 20sp title, theme moon, battery %.
+- Navigation is the original's slide-in drawer (ink background, logo
+  header, #22FFFFFF divider, active row inside a HermesBubble) over
+  the same six destinations: Home, Chat, Device, Activity, Media,
+  Settings. No bottom navigation bar anywhere.
+- HermesBubble treatment (gradient, gloss, indigo shadow, radius 22)
+  for cards, the caption bubble, and the drawer active row; indigo
+  filled buttons radius 22; circular tinted icon buttons.
+- Companion layout matches the original: profile chip under the top
+  bar, mic glyph + letter-spaced status (READY) above the round
+  stage, caption bubble beside the stage, green-dot agent chip,
+  "Tap to pet, hold to talk" — tap pets, hold talks, on the stage
+  itself (no separate talk button).
+
+Side-by-side verification (Moto G, landscape): original Flutter
+Companion vs native Companion and the open drawer were screenshot
+and compared by eye. Remaining visual differences, honestly:
+
+- The top-bar title is the gateway profile's name as the native
+  client receives it ("Hermes"); the Flutter screenshot showed
+  "Agent Smith". Same slot and treatment; the string is data.
+- The drawer adds a "More" section (Dashboard, Agent memory, Canvas,
+  Live, Diagnostics, Pairing) under the six original destinations;
+  the Flutter build reaches those as pushed pages from inside
+  screens instead. Styling is identical.
+- The stage image is whatever character/face the gateway sends;
+  both builds render the same source (observed: photo face first,
+  then the drawn character).
+- Chat keeps Material text-field chrome inside the Hermes palette;
+  every other surface uses the bubble system.
+
+Memory note for the restyled build: TOTAL PSS 222,924 KB with
+SwapPss ~0 on a quiet phone (vs 152,162 KB with 83,823 KB swapped
+under pressure earlier) — PSS on this 3.7 GB phone swings with
+system state; the structural facts are unchanged: one process, no
+Chromium renderer process, link in a foreground service.

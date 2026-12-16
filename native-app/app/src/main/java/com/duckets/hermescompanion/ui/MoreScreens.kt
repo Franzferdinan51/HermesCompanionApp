@@ -50,7 +50,7 @@ fun MoreMenuScreen(onOpen: (MoreScreen) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("More", style = MaterialTheme.typography.headlineSmall) }
         items(items) { (screen, label) ->
-            Card(Modifier.fillMaxWidth().clickable { onOpen(screen) }) {
+            HermesCard(Modifier.fillMaxWidth().clickable { onOpen(screen) }) {
                 Text(label, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -74,7 +74,7 @@ fun ActivityScreen(app: HermesNativeApp, onBack: () -> Unit) {
     val entries by app.activity.entries.collectAsState()
     ScreenScaffold("Activity", onBack) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { app.activity.clear() }) { Text("Clear") }
+            HermesButton(onClick = { app.activity.clear() }) { Text("Clear") }
         }
         val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -98,19 +98,19 @@ fun MediaScreen(app: HermesNativeApp, onBack: () -> Unit) {
         Text("Now playing: ${items.getOrNull(index)?.title ?: items.getOrNull(index)?.source ?: "—"}")
         Text("State: ${if (playing) "playing" else "stopped"} • ${items.size} queued")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            HermesButton(onClick = {
                 app.service.executorRun("media.control", mapOf("action" to "previous"))
             }) { Text("Prev") }
-            Button(onClick = {
+            HermesButton(onClick = {
                 app.service.executorRun(
                     "media.control",
                     mapOf("action" to if (playing) "pause" else "resume"),
                 )
             }) { Text(if (playing) "Pause" else "Resume") }
-            Button(onClick = {
+            HermesButton(onClick = {
                 app.service.executorRun("media.control", mapOf("action" to "next"))
             }) { Text("Next") }
-            Button(onClick = {
+            HermesButton(onClick = {
                 app.service.executorRun("media.control", mapOf("action" to "stop"))
             }) { Text("Stop") }
         }
@@ -140,13 +140,13 @@ fun MemoryScreen(app: HermesNativeApp, onBack: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(Modifier.fillMaxWidth()) {
+            HermesCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Last status", style = MaterialTheme.typography.titleMedium)
                     Text(status.ifEmpty { "—" })
                 }
             }
-            Card(Modifier.fillMaxWidth()) {
+            HermesCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Conversation", style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -163,10 +163,10 @@ fun MemoryScreen(app: HermesNativeApp, onBack: () -> Unit) {
                             onCheckedChange = { app.chat.setArchived(it) },
                         )
                     }
-                    Button(onClick = { app.chat.clear() }) { Text("Clear chat history") }
+                    HermesButton(onClick = { app.chat.clear() }) { Text("Clear chat history") }
                 }
             }
-            Card(Modifier.fillMaxWidth()) {
+            HermesCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Always-allowed tools", style = MaterialTheme.typography.titleMedium)
                     if (allowed.isEmpty()) Text("None.")
@@ -219,7 +219,7 @@ fun CanvasScreen(app: HermesNativeApp, onBack: () -> Unit) {
             if (docs.isEmpty()) Text("No canvas documents yet.")
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(docs) { doc ->
-                    Card(Modifier.fillMaxWidth().clickable { openId = doc.id }) {
+                    HermesCard(Modifier.fillMaxWidth().clickable { openId = doc.id }) {
                         Column(Modifier.padding(12.dp)) {
                             Text(doc.title, style = MaterialTheme.typography.titleMedium)
                             Text(
@@ -248,11 +248,11 @@ fun LiveScreen(app: HermesNativeApp, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                HermesButton(
                     onClick = { app.liveMode.start() },
                     enabled = phase == LivePhase.IDLE || phase == LivePhase.ENDED,
                 ) { Text("Start live") }
-                Button(
+                HermesButton(
                     onClick = { app.liveMode.stop() },
                     enabled = phase != LivePhase.IDLE && phase != LivePhase.ENDED,
                 ) { Text("Stop") }
@@ -279,8 +279,8 @@ fun DiagnosticsScreen(app: HermesNativeApp, onBack: () -> Unit) {
             Text("Results sent: ${app.service.resultsSent}")
             Text("Last result: ${app.service.lastCommandResult}")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { app.service.restart() }) { Text("Reconnect") }
-                Button(onClick = { app.service.client.reconnectNow() }) { Text("Drop socket") }
+                HermesButton(onClick = { app.service.restart() }) { Text("Reconnect") }
+                HermesButton(onClick = { app.service.client.reconnectNow() }) { Text("Drop socket") }
             }
             Text("Activity", style = MaterialTheme.typography.titleMedium)
             Text(

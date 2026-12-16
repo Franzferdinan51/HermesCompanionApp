@@ -52,7 +52,7 @@ fun DashboardScreen(app: HermesNativeApp) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Dashboard", style = MaterialTheme.typography.headlineSmall)
-        Card(Modifier.fillMaxWidth()) {
+        HermesCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Link", style = MaterialTheme.typography.titleMedium)
                 Text("State: ${linkState.name.lowercase()} ($statusDetail)")
@@ -64,12 +64,12 @@ fun DashboardScreen(app: HermesNativeApp) {
                 Text("Results sent: ${app.service.resultsSent}")
                 Text("Last result: ${app.service.lastCommandResult}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { app.service.restart() }) { Text("Reconnect") }
-                    Button(onClick = { app.service.stop() }) { Text("Stop link") }
+                    HermesButton(onClick = { app.service.restart() }) { Text("Reconnect") }
+                    HermesButton(onClick = { app.service.stop() }) { Text("Stop link") }
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        HermesCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Profiles", style = MaterialTheme.typography.titleMedium)
                 if (profiles.isEmpty()) {
@@ -111,7 +111,7 @@ fun DashboardScreen(app: HermesNativeApp) {
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        HermesCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Companion", style = MaterialTheme.typography.titleMedium)
                 Text("Speak replies: ${settings.speakReplies}")
